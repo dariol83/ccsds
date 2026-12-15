@@ -1,5 +1,5 @@
 # TM/TC module
-This module provides support to parse and build CCSDS TM frames, TC frames, AOS frames, Space Packets and full FARM/FOP implementation for COP-1. It allows encoding/decoding of space packets into TM frames, TC frames or AOS frames. It also provides some basic encodings (e.g. CLTU encoding/decoding, randomization, FECF encoding/checking, Reed-Solomon encoding/checking) but no error correction capabilities. 
+This module provides support to parse and build CCSDS TM frames, TC frames, AOS frames, Space Packets and full FARM/FOP implementation for COP-1. It allows encoding/decoding of space packets into TM frames, TC frames or AOS frames. It also provides some basic encodings (e.g. CLTU encoding/decoding, randomization, FECF encoding/checking, Reed-Solomon encoding, detection and correction).
 
 ## Getting started
 ### Data link frames
@@ -27,11 +27,24 @@ It also provides a set of utility classes to exploit the Java Stream approach an
 
 ### Algorithms
 The eu.dariolucia.ccsds.tmtc.algorithm package contains implementations of the CCSDS channel coding algorithms:
-- Reed Solomon encoder and checker;
+- Reed–Solomon encoding, error detection and error correction;
 - CLTU encoder/decoder;
 - CLTU and TM randomization;
 - Frame Error Control Field computation;
 - AOS Frame Header Error Control computation.
+
+To enable error correction in a channel decoding pipeline, add
+`ReedSolomonDecoder.withErrorCorrection(ReedSolomonAlgorithm.TM_255_223, interleavingDepth)`
+after ASM removal and derandomization when those steps are applicable. For direct use, call
+`ReedSolomonAlgorithm.correctFrame` for an interleaved frame or `correctCodeword` for one codeword.
+The existing decoder constructors and `decodeFrame`/`decodeCodeword` methods retain their quick-look
+and detection-only behavior.
+
+Correction handles up to 16 erroneous byte symbols per RS(255,223) codeword or 8 per RS(255,239)
+codeword, including errors in parity symbols. The limit applies independently to each interleaved
+codeword. Restore any virtual fill before decoding. The correction methods leave the input unchanged
+and return `null` if decoding fails. Beyond the correction limit, a corrupted codeword can be
+decoded as a different valid codeword. Use the frame FECF when available for an independent check.
 
 ### COP-1
 The eu.dariolucia.ccsds.tmtc.cop1 package contains the implementation of a FARM-1 and FOP-1(B) entities, as per CCSDS specification.

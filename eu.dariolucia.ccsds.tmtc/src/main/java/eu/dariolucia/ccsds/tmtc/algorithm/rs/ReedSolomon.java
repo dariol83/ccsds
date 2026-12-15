@@ -12,10 +12,7 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Performs Reed-Solomon encoding and error-detection. This object can encode a message into a codeword.
- * The codeword can have some values modified by external code. Then this object can try
- * to check the codeword and identify whether errors were introduced.
- * Original Nayuki's code can also attempt error correction.
+ * Performs Reed-Solomon encoding, error detection and bounded-distance error correction.
  * <p>This class is immutable and thread-safe, but the argument arrays passed into methods are not thread-safe.</p>
  */
 public final class ReedSolomon {
@@ -47,15 +44,12 @@ public final class ReedSolomon {
 	
 	/**
 	 * Constructs a Reed-Solomon encoder-decoder with the specified field, lengths, and other parameters.
-	 * <p>Note: The class argument is used like this:
-	 * {@code ReedSolomon<Integer> rs = new ReedSolomon<>(fieldMod, gen, msgLen, eccLen, initialRoot);}</p>
 	 * @param fieldMod the field modulus
-	 * @param gen a generator of the field {@code f} (not {@code null})
+	 * @param gen a primitive element of the field
 	 * @param msgLen the length of message arrays, which must be positive
-	 * @param eccLen the number of values to expand each message by, which must be positive
-	 * @param initialRoot the initial root of the code generator polynom (modification from original code)
-	 * @throws NullPointerException if any of the object arguments is null
-	 * @throws IllegalArgumentException if msgLen &le; 0, eccLen &le; 0, or mlgLen + eccLen > Integer.MAX_VALUE
+	 * @param eccLen the number of parity symbols, which must be positive
+	 * @param initialRoot the exponent of the first generator root
+	 * @throws IllegalArgumentException if either length is nonpositive or their sum exceeds {@link Integer#MAX_VALUE}
 	 */
 	public ReedSolomon(int fieldMod, int gen, int msgLen, int eccLen, int initialRoot) {
 		// Check arguments
@@ -146,6 +140,7 @@ public final class ReedSolomon {
 	/**
 	 * Remove the RS symbols from the specified codeword, returning either the correct message or {@code null}.
 	 * @param codeword the codeword to check, whose length must equal {@code this.codewordLen}
+	 * @param checkForErrors whether to reject codewords with nonzero syndromes
 	 * @return a new array representing the decoded message, or {@code null} to indicate failure
 	 * @throws NullPointerException if the codeword is {@code null}
 	 * @throws IllegalArgumentException if the codeword array has the wrong length
@@ -167,8 +162,115 @@ public final class ReedSolomon {
 		return Arrays.copyOfRange(codeword, eccLen, codeword.length);
 	}
 
+	/**
+	 * Corrects up to {@code eccLen / 2} erroneous symbols and extracts the message.
+	 * The input is left untouched. With more errors, decoding can fail or yield another valid codeword.
+	 *
+	 * @param codeword the codeword in coefficient order, with parity first
+	 * @return a new message array, or {@code null} if correction fails
+	 * @throws IllegalArgumentException if the codeword has the wrong length
+	 */
+	public byte[] correct(byte[] codeword) {
+		int[] syndromes = calculateSyndromes(codeword);
+		if (areAllZero(syndromes)) {
+			return check(codeword, false);
+		}
+
+		int[] locator = findErrorLocator(syndromes);
+		int degree = locator.length - 1;
+		if (degree == 0 || degree > eccLen / 2) {
+			return null;
+		}
+
+		// The error evaluator is (syndrome polynomial * locator) modulo x^degree.
+		int[] evaluator = new int[degree];
+		for (int i = 0; i < degree; i++) {
+			for (int j = 0; j <= i; j++) {
+				evaluator[i] ^= f.fmultiply(locator[j], syndromes[i - j]);
+			}
+		}
+
+		byte[] corrected = codeword.clone();
+		int roots = 0;
+		int location = BinaryField.ONE;
+		int inverseLocation = BinaryField.ONE;
+		int inverseGenerator = inverse(generator);
+		// Chien search: coefficient i is erroneous when the locator vanishes at generator^(-i).
+		for (int i = 0; i < codewordLen; i++) {
+			if (evaluatePolynomial(locator, inverseLocation) == 0) {
+				int derivative = 0;
+				// In characteristic two, only odd powers contribute to the derivative.
+				int squared = f.fmultiply(inverseLocation, inverseLocation);
+				for (int j = degree % 2 == 0 ? degree - 1 : degree; j >= 1; j -= 2) {
+					derivative = f.fmultiply(derivative, squared) ^ locator[j];
+				}
+				if (derivative == 0) {
+					return null;
+				}
+				// Forney's formula includes X^(1-initialRoot) for roots starting at generator^initialRoot.
+				int scale = initialRoot == 0 ? location : pow(inverseLocation, initialRoot - 1);
+				int magnitude = f.fmultiply(evaluatePolynomial(evaluator, inverseLocation), inverse(derivative));
+				corrected[i] ^= (byte) f.fmultiply(magnitude, scale);
+				roots++;
+			}
+			location = f.fmultiply(location, generator);
+			inverseLocation = f.fmultiply(inverseLocation, inverseGenerator);
+		}
+
+		// Reject missing or out-of-range roots and verify every syndrome after correction.
+		return roots == degree ? check(corrected, true) : null;
+	}
+
+	// Berlekamp-Massey finds the shortest recurrence for the syndrome sequence.
+	// The locator and previous locator have constant coefficient 1.
+	private int[] findErrorLocator(int[] syndromes) {
+		int[] locator = new int[eccLen + 1];
+		int[] previous = new int[eccLen + 1];
+		locator[0] = previous[0] = BinaryField.ONE;
+		int degree = 0;
+		int shift = 1;
+		int previousDiscrepancy = BinaryField.ONE;
+
+		for (int i = 0; i < eccLen; i++, shift++) {
+			int discrepancy = syndromes[i];
+			for (int j = 1; j <= degree; j++) {
+				discrepancy ^= f.fmultiply(locator[j], syndromes[i - j]);
+			}
+			if (discrepancy == 0) {
+				continue;
+			}
+
+			boolean increasesDegree = 2 * degree <= i;
+			int[] savedLocator = increasesDegree ? locator.clone() : locator;
+			int scale = f.fmultiply(discrepancy, inverse(previousDiscrepancy));
+			for (int j = 0; j + shift < locator.length; j++) {
+				locator[j + shift] ^= f.fmultiply(scale, previous[j]);
+			}
+			if (increasesDegree) {
+				degree = i + 1 - degree;
+				previous = savedLocator;
+				previousDiscrepancy = discrepancy;
+				shift = 0;
+			}
+		}
+		return Arrays.copyOf(locator, degree + 1);
+	}
+
+	private int evaluatePolynomial(int[] coefficients, int point) {
+		int result = 0;
+		for (int i = coefficients.length - 1; i >= 0; i--) {
+			result = f.fmultiply(result, point) ^ coefficients[i];
+		}
+		return result;
+	}
+
+	// For nonzero x, x^(field size - 1) = 1.
+	private int inverse(int value) {
+		return pow(value, f.size - 2);
+	}
+
 	// Returns a new array representing the sequence of syndrome values for the given codeword.
-	// To summarize the math, syndrome[i] = codeword(generator^i).
+	// To summarize the math, syndrome[i] = codeword(generator^(initialRoot + i)).
 
 	// Modified to introduce the support of initialRoot
 	private int[] calculateSyndromes(byte[] codeword) {

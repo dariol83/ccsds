@@ -44,8 +44,7 @@ A simple but effective graphical interface to inspect the user-side peer is prov
 The TM/TC Library (eu.dariolucia.ccsds.tmtc) is a library that provide support to parse and build CCSDS TM frames, TC 
 frames, AOS frames, Space Packets, Encapsulation Packets and full FARM/FOP implementation for COP-1. It allows 
 encoding/decoding of space packets and encapsulation packets into TM frames, TC frames or AOS frames. It also provides 
-some basic encodings (e.g. CLTU encoding/decoding, randomization, FECF encoding/checking, Reed-Solomon encoding/checking) 
-but no error correction capabilities. 
+some basic encodings (e.g. CLTU encoding/decoding, randomization, FECF encoding/checking, Reed-Solomon encoding, detection and correction).
 
 A simple graphical interface to inspect TM/TC/AOS/Space Packet data as stream is provided as separate module 
 (eu.dariolucia.ccsds.inspector). It is possible to implement custom connectors to allow inspection of data delivered 
