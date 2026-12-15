@@ -22,7 +22,7 @@ import java.util.function.UnaryOperator;
 
 /**
  * This functional class wraps a {@link ReedSolomonAlgorithm}, including the specification of the interleaving depth and
- * the error checking (set to 0 and false by default), to allow its usage in expression using {@link java.util.stream.Stream}
+ * the error handling mode (quick-look by default), to allow its usage in expression using {@link java.util.stream.Stream}
  * objects or in {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} instances.
  */
 public class ReedSolomonDecoder implements UnaryOperator<byte[]> {
@@ -30,6 +30,7 @@ public class ReedSolomonDecoder implements UnaryOperator<byte[]> {
     private final ReedSolomonAlgorithm algorithm;
     private final int interleavingDepth;
     private final boolean errorChecking;
+    private final boolean correctErrors;
 
     /**
      * Construct a function that decodes a Reed-Solomon encoded frame, with the provided interleaving depth and error
@@ -40,11 +41,16 @@ public class ReedSolomonDecoder implements UnaryOperator<byte[]> {
      * @param errorChecking true if error detection shall be enabled (in that case apply returns null if the frame has errors), false otherwise
      */
     public ReedSolomonDecoder(ReedSolomonAlgorithm rs, int interleavingDepth, boolean errorChecking) {
+        this(rs, interleavingDepth, errorChecking, false);
+    }
+
+    private ReedSolomonDecoder(ReedSolomonAlgorithm rs, int interleavingDepth, boolean errorChecking, boolean correctErrors) {
         if(rs == null) {
             throw new NullPointerException("Reed-Solomon algorithm cannot be null");
         }
         this.algorithm = rs;
         this.errorChecking = errorChecking;
+        this.correctErrors = correctErrors;
         this.interleavingDepth = interleavingDepth;
     }
 
@@ -57,11 +63,24 @@ public class ReedSolomonDecoder implements UnaryOperator<byte[]> {
         this(rs, 0, false);
     }
 
+    /**
+     * Creates a decoder that attempts bounded-distance error correction on each interleaved codeword.
+     * Its {@link #apply(byte[])} method returns {@code null} if any codeword cannot be decoded.
+     *
+     * @param rs the Reed-Solomon algorithm to use for decoding
+     * @param interleavingDepth the number of interleaved codewords
+     * @return a decoder with error correction enabled
+     */
+    public static ReedSolomonDecoder withErrorCorrection(ReedSolomonAlgorithm rs, int interleavingDepth) {
+        return new ReedSolomonDecoder(rs, interleavingDepth, true, true);
+    }
+
     @Override
     public byte[] apply(byte[] input) {
         if(input == null) {
             throw new NullPointerException("Input cannot be null");
         }
-        return this.algorithm.decodeFrame(input, interleavingDepth, errorChecking);
+        return correctErrors ? algorithm.correctFrame(input, interleavingDepth)
+                : algorithm.decodeFrame(input, interleavingDepth, errorChecking);
     }
 }

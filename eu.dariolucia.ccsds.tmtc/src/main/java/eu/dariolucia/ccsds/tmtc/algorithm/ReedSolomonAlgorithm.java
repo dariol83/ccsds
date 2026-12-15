@@ -24,7 +24,7 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
- * Class implementing the Reed-Solomon encoding/checking utility functions, as specified in CCSDS 131.0-B-3, 4.3.
+ * Class implementing the Reed-Solomon encoding, error detection and correction utility functions, as specified in CCSDS 131.0-B-3, 4.3.
  */
 public class ReedSolomonAlgorithm {
 
@@ -154,6 +154,24 @@ public class ReedSolomonAlgorithm {
      * @return the frame or null if error detection is requested and errors are found
      */
     public byte[] decodeFrame(byte[] encodedFrame, int interleavingDepth, boolean errorChecking) {
+        return decodeFrame(encodedFrame, interleavingDepth, errorChecking, false);
+    }
+
+    /**
+     * Decodes the interleaved codewords, correcting up to half the number of parity symbols per codeword.
+     * The input is left untouched. Callers must restore any virtual fill before decoding.
+     * Beyond the correction limit, decoding can fail or yield another valid frame.
+     *
+     * @param encodedFrame the RS encoded frame, with the interleaved RS parity at the end
+     * @param interleavingDepth the number of interleaved codewords
+     * @return the decoded frame, or {@code null} if correction fails for any codeword
+     * @throws IllegalArgumentException if the frame length does not match the interleaving depth
+     */
+    public byte[] correctFrame(byte[] encodedFrame, int interleavingDepth) {
+        return decodeFrame(encodedFrame, interleavingDepth, true, true);
+    }
+
+    private byte[] decodeFrame(byte[] encodedFrame, int interleavingDepth, boolean errorChecking, boolean correctErrors) {
         // Sanity check
         if(encodedFrame.length % codewordLength != 0) {
             throw new IllegalArgumentException("Expected frame length to be a multiple of " + codewordLength + ", got " + encodedFrame.length);
@@ -179,11 +197,17 @@ public class ReedSolomonAlgorithm {
             // Instantiate the decoder
             RsDecoder decoder = new RsDecoder(reedSolomon, dualbasis);
 
-            for(ByteBuffer bb : decs) {
-                bb.flip();
-                byte[] result = decoder.decode(bb.array(), true);
+            for(int lane = 0; lane < decs.length; ++lane) {
+                byte[] codeword = decs[lane].array();
+                byte[] result = correctErrors ? decoder.correct(codeword) : decoder.decode(codeword, true);
                 if(result == null) {
                     return null;
+                }
+                if(correctErrors) {
+                    // Restore the original interleaving of the corrected message symbols.
+                    for(int i = 0; i < result.length; ++i) {
+                        decoded[i * interleavingDepth + lane] = result[i];
+                    }
                 }
             }
         }
@@ -226,12 +250,28 @@ public class ReedSolomonAlgorithm {
      * @return the decoded message (no error correction) or null if errors are present
      */
     public byte[] decodeCodeword(byte[] codeword, boolean errorChecking) {
+        return decodeCodeword(codeword, errorChecking, false);
+    }
+
+    /**
+     * Corrects up to half the number of parity symbols, rounded down, and extracts the message.
+     * The input is left untouched. Beyond the correction limit, a different valid message can be returned.
+     *
+     * @param codeword the encoded codeword with parity after the message
+     * @return the decoded message, or {@code null} if correction fails
+     * @throws IllegalArgumentException if the codeword has the wrong length
+     */
+    public byte[] correctCodeword(byte[] codeword) {
+        return decodeCodeword(codeword, true, true);
+    }
+
+    private byte[] decodeCodeword(byte[] codeword, boolean errorChecking, boolean correctErrors) {
         if(codeword.length != codewordLength) {
             throw new IllegalArgumentException("Codeword length " + codeword.length + " does not match the configured codeword length for this encoder: " + codewordLength);
         }
         // Instantiate the decoder
         RsDecoder decs = new RsDecoder(reedSolomon, dualbasis);
         // Decode
-        return decs.decode(codeword, errorChecking);
+        return correctErrors ? decs.correct(codeword) : decs.decode(codeword, errorChecking);
     }
 }

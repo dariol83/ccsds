@@ -16,10 +16,12 @@
 
 package eu.dariolucia.ccsds.tmtc.algorithm;
 
+import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,6 +52,96 @@ class ReedSolomonAlgorithmTest {
             byte[] decoded = ReedSolomonAlgorithm.TM_255_223.decodeFrame(encoded, 5, true);
             assertNull(decoded);
         }
+    }
+
+    @Test
+    void correctsCodewordsThroughTheSymbolLimit() {
+        checkCodewordCorrection(ReedSolomonAlgorithm.TM_255_223, 223, 16);
+        checkCodewordCorrection(ReedSolomonAlgorithm.TM_255_239, 239, 8);
+        // A shorter conventional-basis codeword with an odd number of parity symbols and first root zero.
+        checkCodewordCorrection(new ReedSolomonAlgorithm(40, 51, 0x11D, 2, 0, false), 40, 5);
+    }
+
+    private void checkCodewordCorrection(ReedSolomonAlgorithm algorithm, int messageLength, int limit) {
+        Random random = new Random(231);
+        byte[] message = new byte[messageLength];
+        random.nextBytes(message);
+        byte[] codeword = algorithm.encodeCodeword(message);
+        assertArrayEquals(message, algorithm.correctCodeword(codeword));
+
+        for (int errors = 1; errors <= limit; errors++) {
+            byte[] damaged = codeword.clone();
+            // Always touch parity and, when there are at least two errors, the first message symbol.
+            damaged[damaged.length - 1] ^= 0x39;
+            if (errors >= 2) {
+                damaged[0] ^= (byte) 0xB4;
+            }
+            boolean[] used = new boolean[damaged.length];
+            used[0] = used[damaged.length - 1] = true;
+            for (int i = 2; i < errors; i++) {
+                int position;
+                do {
+                    position = random.nextInt(damaged.length);
+                } while (used[position]);
+                used[position] = true;
+                damaged[position] ^= (byte) (1 + random.nextInt(255));
+            }
+
+            byte[] snapshot = damaged.clone();
+            assertArrayEquals(message, algorithm.correctCodeword(damaged), "errors=" + errors);
+            assertArrayEquals(snapshot, damaged);
+            assertNull(algorithm.decodeCodeword(damaged, true));
+            assertArrayEquals(Arrays.copyOf(snapshot, messageLength), algorithm.decodeCodeword(damaged, false));
+        }
+    }
+
+    @Test
+    void correctsKnownInterleavedFrameAndPreservesLegacyModes() {
+        ReedSolomonAlgorithm algorithm = ReedSolomonAlgorithm.TM_255_223;
+        byte[] frame = StringUtil.toByteArray(testFrame);
+        byte[] cadu = StringUtil.toByteArray(encodedTestFrame);
+        cadu[0] ^= 0x20;
+        cadu[1] ^= 0x42;
+        cadu[cadu.length - 1] ^= 0x55;
+        byte[] snapshot = cadu.clone();
+
+        assertArrayEquals(frame, ReedSolomonDecoder.withErrorCorrection(algorithm, 5).apply(cadu));
+        assertArrayEquals(snapshot, cadu);
+        assertNull(new ReedSolomonDecoder(algorithm, 5, true).apply(cadu));
+        assertArrayEquals(Arrays.copyOf(snapshot, frame.length), new ReedSolomonDecoder(algorithm).apply(cadu));
+    }
+
+    @Test
+    void correctsEachInterleavedCodewordAtItsOwnLimit() {
+        ReedSolomonAlgorithm algorithm = ReedSolomonAlgorithm.TM_255_239;
+        Random random = new Random(41);
+        for (int depth : new int[]{1, 2, 3, 4, 5, 8}) {
+            byte[] frame = new byte[239 * depth];
+            random.nextBytes(frame);
+            byte[] cadu = algorithm.encodeFrame(frame, depth);
+            for (int lane = 0; lane < depth; lane++) {
+                for (int symbol = 0; symbol < 7; symbol++) {
+                    cadu[symbol * depth + lane] ^= (byte) (symbol + lane + 1);
+                }
+                cadu[254 * depth + lane] ^= (byte) (81 + lane);
+            }
+            assertArrayEquals(frame, algorithm.correctFrame(cadu, depth), "depth=" + depth);
+        }
+    }
+
+    @Test
+    void rejectsUncorrectableCodewordsAndInvalidLengths() {
+        ReedSolomonAlgorithm algorithm = ReedSolomonAlgorithm.TM_255_239;
+        byte[] cadu = algorithm.encodeFrame(new byte[239 * 2], 2);
+        // Nine errors in one lane exceed its eight-symbol correction limit.
+        for (int i = 0; i < 9; i++) {
+            cadu[2 * i + 1] ^= (byte) (i + 1);
+        }
+
+        assertNull(ReedSolomonDecoder.withErrorCorrection(algorithm, 2).apply(cadu));
+        assertThrows(IllegalArgumentException.class, () -> algorithm.correctFrame(cadu, 1));
+        assertThrows(IllegalArgumentException.class, () -> algorithm.correctFrame(new byte[509], 2));
+        assertThrows(IllegalArgumentException.class, () -> algorithm.correctCodeword(cadu));
     }
 
     @Test
