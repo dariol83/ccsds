@@ -39,9 +39,38 @@ no applicable boundary. The builder requires the complete TFDZ, including any fi
 fill. `getDataFieldCopy()` includes the TFDF header. A malformed header raises
 `IllegalArgumentException`. An FECF mismatch is reported by `isValid()`.
 
-This phase covers the wire format and treats TFDZ contents as opaque. It leaves service
-processing (including segmentation, reassembly and idle-pattern generation), COP, SDLS,
-Annex D truncated frames, and channel acquisition to separate layers.
+The codec treats TFDZ contents as opaque. COP, SDLS, Annex D truncated frames,
+and channel acquisition are separate layers.
+
+### USLP VC and MAP Packet services
+
+Use one `UslpPacketSender` per VC to share frame counters across its MAPs.
+`sendVcPackets` uses MAP ID zero. `sendMapPackets` takes the configured MAP ID.
+A send call releases an entire batch in transmission order. Fixed frames pack
+Space and Encapsulation Packets across frame boundaries and fill the final
+unused space with an Encapsulation Idle Packet. Variable frames carry one
+complete packet or one segment. Supply the Insert Zone and OCF bytes for
+the batch when required by the frame profile.
+
+```java
+UslpFrameConfiguration profile = new UslpFrameConfiguration(
+        true, 256, 0, true, UslpFrameConfiguration.OcfPolicy.FORBIDDEN, 1, 1);
+UslpPacketSender sender = new UslpPacketSender(profile, 0x8123, false, 7);
+UslpPacketReceiver receiver = new UslpPacketReceiver(0x8123, false, 7, 65542,
+        (frame, packet) -> handlePacket(frame.getMapId(), packet), 3);
+List<UslpTransferFrame> frames = sender.sendMapPackets(
+        3, List.of(spacePacket), false, new byte[0], null);
+frames.forEach(receiver);
+```
+
+For a live link, feed the receiver with complete decoded frames in link order.
+It accepts variable frames with multiple complete packets, filters idle packets,
+and discards an incomplete packet after a frame count gap. Fixed-frame recovery
+uses the next First Header Pointer. Variable-frame recovery uses the next start
+segment or unsegmented block. Expedited and sequence-controlled continuity are
+tracked independently. Configure a nonzero counter width for packets that span
+frames. Without a counter, the service carries complete packets within one frame.
+Omit the receiver's MAP IDs for VC Packet service on MAP ID zero.
 
 The shared transfer-frame getters `getSpacecraftId()`, `getDataFieldStart()` and
 `getOcfStart()` now return `int`. `getVirtualChannelFrameCount()` returns `long`, with
