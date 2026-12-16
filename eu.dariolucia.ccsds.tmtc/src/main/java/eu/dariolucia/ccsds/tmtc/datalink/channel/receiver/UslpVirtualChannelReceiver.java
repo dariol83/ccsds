@@ -20,14 +20,11 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
-import eu.dariolucia.ccsds.tmtc.transport.pdu.IPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.BiConsumer;
 
 /**
  * Extracts complete Space and Encapsulation Packets from a USLP VC. The receiver
@@ -40,7 +37,6 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     private final int spacecraftId;
     private final boolean destination;
     private final int maxPacketLength;
-    private final BiConsumer<UslpTransferFrame, IPacket> output;
     private final boolean[] acceptedMaps = new boolean[16];
     private final Assembly[] assemblies = {new Assembly(), new Assembly()};
 
@@ -55,19 +51,6 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxPacketLength,
                                       int... mapIds) {
-        this(spacecraftId, destination, virtualChannelId, maxPacketLength, (frame, packet) -> { }, mapIds);
-    }
-
-    /**
-     * @param spacecraftId unsigned spacecraft ID
-     * @param destination whether the spacecraft is the destination
-     * @param virtualChannelId user-data VC ID, between 0 and 62
-     * @param maxPacketLength maximum accepted packet length in octets, including its header
-     * @param output callback receiving the completing frame and packet
-     * @param mapIds accepted MAP Packet endpoints, empty for VC Packet service using MAP ID zero
-     */
-    public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxPacketLength,
-                                      BiConsumer<UslpTransferFrame, IPacket> output, int... mapIds) {
         super(virtualChannelId);
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62
                 || maxPacketLength < 1) {
@@ -76,7 +59,6 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         this.spacecraftId = spacecraftId;
         this.destination = destination;
         this.maxPacketLength = maxPacketLength;
-        this.output = Objects.requireNonNull(output, "output");
         if (mapIds.length == 0) {
             acceptedMaps[0] = true;
         }
@@ -108,6 +90,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         if (width > 0 && state.width == width && count == state.lastCount) {
             return; // A repeated frame has already been processed.
         }
+        notifyTransferFrameReceived(frame);
         ConstructionRule rule = frame.getConstructionRule();
         boolean fixed = rule == ConstructionRule.PACKETS;
         if (width == 0 || state.width != width || count != ((state.lastCount + 1) & mask)
@@ -155,8 +138,11 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             state.clearPacket();
         }
         for (PacketReception reception : packets) {
-            notifyPacketExtracted(reception.firstFrame, reception.packet);
-            output.accept(frame, reception.packet);
+            if (reception.spacePacket) {
+                notifySpacePacketExtracted(reception.firstFrame, reception.packet, true, List.of());
+            } else {
+                notifyEncapsulationPacketExtracted(reception.firstFrame, reception.packet, true, List.of());
+            }
         }
     }
 
@@ -217,11 +203,13 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
 
     private static final class PacketReception {
         private final UslpTransferFrame firstFrame;
-        private final IPacket packet;
+        private final byte[] packet;
+        private final boolean spacePacket;
 
-        private PacketReception(UslpTransferFrame firstFrame, IPacket packet) {
+        private PacketReception(UslpTransferFrame firstFrame, byte[] packet, boolean spacePacket) {
             this.firstFrame = firstFrame;
             this.packet = packet;
+            this.spacePacket = spacePacket;
         }
     }
 
@@ -288,10 +276,10 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         private void finish(List<PacketReception> packets) {
             if ((bytes[0] & 0xE0) == 0) {
                 if ((((bytes[0] & 7) << 8) | (bytes[1] & 0xFF)) != SpacePacket.SP_IDLE_APID_VALUE) {
-                    packets.add(new PacketReception(firstFrame, new SpacePacket(Arrays.copyOf(bytes, used), true)));
+                    packets.add(new PacketReception(firstFrame, Arrays.copyOf(bytes, used), true));
                 }
             } else if (((bytes[0] >>> 2) & 7) != 0) {
-                packets.add(new PacketReception(firstFrame, new EncapsulationPacket(Arrays.copyOf(bytes, used), true)));
+                packets.add(new PacketReception(firstFrame, Arrays.copyOf(bytes, used), false));
             }
             clearPacket();
         }

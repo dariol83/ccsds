@@ -21,7 +21,8 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import java.util.List;
 
 /**
- * Implementation of this interface is required to collect information from a specific {@link AbstractTmTcAosVirtualChannelReceiver} object.
+ * Receives events from a virtual channel. TM, TC, AOS and USLP publish frames and packets
+ * through the same callbacks. Other callbacks are used when supported by the receiver.
  */
 public interface IVirtualChannelReceiverOutput {
 
@@ -31,7 +32,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param vc The virtual channel that received the frame
      * @param receivedFrame The received frame
      */
-    default void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
+    default void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
         // None
     }
 
@@ -43,7 +44,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      */
-    default void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    default void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         // None
     }
 
@@ -56,7 +57,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      * @param gaps the gaps present in the packet, due to frame gaps
      */
-    default void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+    default void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
         spacePacketExtracted(vc, firstFrame, packet, qualityIndicator);
     }
@@ -69,7 +70,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      */
-    default void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    default void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         // None
     }
 
@@ -82,7 +83,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      * @param gaps the gaps present in the packet, due to frame gaps
      */
-    default void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+    default void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
         encapsulationPacketExtracted(vc, firstFrame, packet, qualityIndicator);
     }
@@ -94,7 +95,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param frame the frame containing the user data
      * @param data the user data
      */
-    default void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame frame, byte[] data) {
+    default void dataExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data) {
         // None
     }
 
@@ -107,7 +108,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param data the user data
      * @param missingBytes the number of bytes missed from the same virtual channel, due to frame gaps
      */
-    default void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame frame, byte[] data, int missingBytes) {
+    default void dataExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int missingBytes) {
         // for backward compatibility
         dataExtracted(vc, frame, data);
     }
@@ -120,7 +121,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param data the bit data
      * @param numBits the number of valid bits in the bit data
      */
-    default void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame frame, byte[] data, int numBits) {
+    default void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int numBits) {
         // None
     }
 
@@ -133,7 +134,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param numBits the number of valid bits in the bit data
      * @param missingBytes the number of bytes missed from the same virtual channel, due to frame gaps
      */
-    default void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc,AbstractTransferFrame frame, byte[] data, int numBits, int missingBytes) {
+    default void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int numBits, int missingBytes) {
         // for backward compatibility
         bitstreamExtracted(vc, frame, data, numBits);
     }
@@ -146,7 +147,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param receivedVc the received VC counter
      * @param missingFrames the computed number of missing frames
      */
-    default void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc,int expectedVc, int receivedVc, int missingFrames) {
+    default void gapDetected(AbstractVirtualChannelReceiver<?> vc,int expectedVc, int receivedVc, int missingFrames) {
         // None
     }
 }

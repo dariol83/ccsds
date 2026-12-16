@@ -20,6 +20,7 @@ import eu.dariolucia.ccsds.inspector.api.IConnector;
 import eu.dariolucia.ccsds.inspector.api.SeverityEnum;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.*;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
@@ -114,12 +115,12 @@ public class SpacePacketExtractor {
         }
 
         @Override
-        public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
+        public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
             // Ignore
         }
 
         @Override
-        public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+        public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
             try {
                 SpacePacket spp = new SpacePacket(packet, qualityIndicator);
                 spp.setAnnotationValue(IConnector.ANNOTATION_TIME_KEY, Instant.now());
@@ -132,17 +133,17 @@ public class SpacePacketExtractor {
         }
 
         @Override
-        public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
+        public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
             // Ignore
         }
 
         @Override
-        public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+        public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
             // Ignore
         }
 
         @Override
-        public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
+        public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
             messageSink.accept(SeverityEnum.WARNING, "Frame gap detected on S/C ID " + scId
                     + ", virtual channel " + vc.getVirtualChannelId()
                     + ": expected VC count " + expectedVc

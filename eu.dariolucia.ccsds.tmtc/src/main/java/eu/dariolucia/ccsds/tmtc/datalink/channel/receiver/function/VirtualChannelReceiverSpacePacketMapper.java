@@ -17,6 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
@@ -40,7 +41,7 @@ public class VirtualChannelReceiverSpacePacketMapper<T extends AbstractTransferF
     }
 
     @Override
-    public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         this.data.get().add(new SpacePacket(packet, qualityIndicator));
     }
 

@@ -84,21 +84,17 @@ class SpacePacketBoundaryTest {
                 Arrays.copyOfRange(firstData, PACKET_DATA_LENGTH - available, PACKET_DATA_LENGTH));
 
         List<ExtractedPacket> extracted = new ArrayList<>();
-        List<ExtractedPacket> commonOutput = new ArrayList<>();
         AbstractVirtualChannelReceiver<T> commonReceiver = receiver;
-        commonReceiver.addPacketListener((firstFrame, packet) -> commonOutput.add(
-                new ExtractedPacket(firstFrame, packet.getPacket(), ((SpacePacket) packet).isQualityIndicator(), List.of())));
-
         List<int[]> frameGaps = new ArrayList<>();
-        receiver.register(new IVirtualChannelReceiverOutput() {
+        commonReceiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame,
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
                     byte[] data, boolean qualityIndicator, List<PacketGap> gaps) {
                 extracted.add(new ExtractedPacket(firstFrame, data, qualityIndicator, gaps));
             }
 
             @Override
-            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc,
                     int missingFrames) {
                 frameGaps.add(new int[] {expectedVc, receivedVc, missingFrames});
             }
@@ -138,12 +134,7 @@ class SpacePacketBoundaryTest {
             }
             assertGoodPacket(extracted.get(extracted.size() - 1), last, frames.get(2));
         }
-        assertEquals(extracted.size(), commonOutput.size());
-        for (int i = 0; i < extracted.size(); ++i) {
-            assertSame(extracted.get(i).firstFrame, commonOutput.get(i).firstFrame);
-            assertEquals(extracted.get(i).goodQuality, commonOutput.get(i).goodQuality);
-            assertArrayEquals(extracted.get(i).data, commonOutput.get(i).data);
-        }
+
     }
 
     private static void assertGoodPacket(ExtractedPacket actual, SpacePacket expected,

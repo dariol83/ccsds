@@ -21,6 +21,8 @@ import eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpPacketSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
@@ -96,8 +98,15 @@ class UslpPacketServiceTest {
         assertEquals(0, expeditedFrame.getVirtualChannelFrameCount());
         List<IPacket> received = new ArrayList<>();
         List<Integer> maps = new ArrayList<>();
-        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100,
-                (frame, packet) -> { received.add(packet); maps.add(frame.getMapId()); }, 3, 4);
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100, 3, 4);
+        receiver.register(new IVirtualChannelReceiverOutput() {
+            @Override
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                             byte[] data, boolean qualityIndicator) {
+                received.add(new SpacePacket(data, qualityIndicator));
+                maps.add(((UslpTransferFrame) firstFrame).getMapId());
+            }
+        });
         receiver.accept(damaged.get(0));
         receiver.accept(damaged.get(2));
         receiver.accept(next.get(0));
@@ -167,28 +176,38 @@ class UslpPacketServiceTest {
             UslpPacketSender sender = sender(profile);
             List<UslpTransferFrame> frames = sender.sendMapPackets(3, List.of(packet), false, EMPTY, null);
             List<UslpTransferFrame> firstFrames = new ArrayList<>();
-            List<UslpTransferFrame> completingFrames = new ArrayList<>();
+            List<AbstractTransferFrame> receivedFrames = new ArrayList<>();
             List<IPacket> received = new ArrayList<>();
             AbstractVirtualChannelReceiver<UslpTransferFrame> channel =
-                    new UslpVirtualChannelReceiver(0x8123, false, 5, 100,
-                            (frame, value) -> completingFrames.add(frame), 3);
-            AbstractVirtualChannelReceiver.PacketListener<UslpTransferFrame> listener = (frame, value) -> {
-                firstFrames.add(frame);
-                received.add(value);
+                    new UslpVirtualChannelReceiver(0x8123, false, 5, 100, 3);
+            IVirtualChannelReceiverOutput listener = new IVirtualChannelReceiverOutput() {
+                @Override
+                public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame) {
+                    assertSame(channel, vc);
+                    receivedFrames.add(frame);
+                }
+
+                @Override
+                public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                                 byte[] data, boolean qualityIndicator) {
+                    assertSame(channel, vc);
+                    assertTrue(qualityIndicator);
+                    firstFrames.add((UslpTransferFrame) firstFrame);
+                    received.add(new SpacePacket(data, qualityIndicator));
+                }
             };
-            channel.addPacketListener(listener);
+            channel.register(listener);
             VirtualChannelReceiverDemux demux = new VirtualChannelReceiverDemux(channel);
             frames.forEach(demux);
             assertEquals(List.of(packet), received);
             assertEquals(1, firstFrames.size());
             assertSame(frames.get(0), firstFrames.get(0));
-            assertEquals(1, completingFrames.size());
-            assertSame(frames.get(frames.size() - 1), completingFrames.get(0));
+            assertEquals(frames, receivedFrames);
 
-            channel.removePacketListener(listener);
+            channel.deregister(listener);
             sender.sendMapPackets(3, List.of(packet), false, EMPTY, null).forEach(demux);
             assertEquals(1, received.size());
-            assertEquals(2, completingFrames.size());
+            assertEquals(frames, receivedFrames);
             assertEquals(5, channel.getVirtualChannelId());
         }
     }
@@ -198,7 +217,21 @@ class UslpPacketServiceTest {
     }
 
     private static UslpVirtualChannelReceiver receiver(List<IPacket> received) {
-        return new UslpVirtualChannelReceiver(0x8123, false, 5, 100, (frame, packet) -> received.add(packet));
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(new IVirtualChannelReceiverOutput() {
+            @Override
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                             byte[] data, boolean qualityIndicator) {
+                received.add(new SpacePacket(data, qualityIndicator));
+            }
+
+            @Override
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                                     byte[] data, boolean qualityIndicator) {
+                received.add(new EncapsulationPacket(data, qualityIndicator));
+            }
+        });
+        return receiver;
     }
 
     private static SpacePacket packet(int apid, int dataLength) {

@@ -46,12 +46,12 @@ class TcReceiverVirtualChannelTest {
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -60,17 +60,17 @@ class TcReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -101,32 +101,32 @@ class TcReceiverVirtualChannelTest {
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
 
             }
 
             @Override
-            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
 
             @Override
-            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {

@@ -18,7 +18,6 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
-import eu.dariolucia.ccsds.tmtc.transport.pdu.IPacket;
 
 import java.util.List;
 import java.util.Objects;
@@ -34,18 +33,8 @@ import java.util.function.Consumer;
  */
 public abstract class AbstractVirtualChannelReceiver<T extends AbstractTransferFrame> implements Consumer<T> {
 
-    /** Receives a packet and the frame in which that packet started. */
-    @FunctionalInterface
-    public interface PacketListener<T extends AbstractTransferFrame> {
-        /**
-         * @param firstFrame the frame carrying the first byte of the packet
-         * @param packet the extracted packet, including its protocol-specific quality indicator
-         */
-        void packetExtracted(T firstFrame, IPacket packet);
-    }
-
     private final int virtualChannelId;
-    private final List<PacketListener<T>> packetListeners = new CopyOnWriteArrayList<>();
+    private final List<IVirtualChannelReceiverOutput> listeners = new CopyOnWriteArrayList<>();
 
     /**
      * @param virtualChannelId the virtual channel identifier
@@ -59,27 +48,44 @@ public abstract class AbstractVirtualChannelReceiver<T extends AbstractTransferF
         return virtualChannelId;
     }
 
-    /** @param listener the listener to add */
-    public final void addPacketListener(PacketListener<T> listener) {
-        packetListeners.add(Objects.requireNonNull(listener, "listener"));
+    /** @param listener the receiver output to register */
+    public final void register(IVirtualChannelReceiverOutput listener) {
+        listeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
-    /** @param listener the listener to remove */
-    public final void removePacketListener(PacketListener<T> listener) {
-        packetListeners.remove(listener);
+    /** @param listener the receiver output to deregister */
+    public final void deregister(IVirtualChannelReceiverOutput listener) {
+        listeners.remove(listener);
     }
 
-    /** @return whether any listeners are registered for common packet output */
-    protected final boolean hasPacketListeners() {
-        return !packetListeners.isEmpty();
+    /** @param notification the callback to dispatch to each registered output */
+    protected final void notifyListeners(Consumer<IVirtualChannelReceiverOutput> notification) {
+        listeners.forEach(notification);
+    }
+
+    /** @param frame the received frame */
+    protected final void notifyTransferFrameReceived(T frame) {
+        notifyListeners(o -> o.transferFrameReceived(this, frame));
     }
 
     /**
      * @param firstFrame the frame where the packet started
-     * @param packet the extracted packet
+     * @param packet the extracted Space Packet
+     * @param qualityIndicator whether extraction was complete
+     * @param gaps the missing ranges in the packet
      */
-    protected final void notifyPacketExtracted(T firstFrame, IPacket packet) {
-        packetListeners.forEach(listener -> listener.packetExtracted(firstFrame, packet));
+    protected final void notifySpacePacketExtracted(T firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+        notifyListeners(o -> o.spacePacketExtracted(this, firstFrame, packet, qualityIndicator, gaps));
+    }
+
+    /**
+     * @param firstFrame the frame where the packet started
+     * @param packet the extracted Encapsulation Packet
+     * @param qualityIndicator whether extraction was complete
+     * @param gaps the missing ranges in the packet
+     */
+    protected final void notifyEncapsulationPacketExtracted(T firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+        notifyListeners(o -> o.encapsulationPacketExtracted(this, firstFrame, packet, qualityIndicator, gaps));
     }
 
     /**

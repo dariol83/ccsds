@@ -64,7 +64,7 @@ class EncapsulationPacketFragmentedHeaderTest {
         int[] firstFrameIndices = {0, 5, 7, 8};
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,
                     AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator,
                     List<PacketGap> gaps) {
                 int index = extracted.size();
@@ -77,7 +77,7 @@ class EncapsulationPacketFragmentedHeaderTest {
             }
 
             @Override
-            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc,
                     int missingFrames) {
                 fail("Consecutive frames must not report a gap");
             }

@@ -21,7 +21,7 @@ import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmState;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.*;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.util.BcFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
@@ -55,7 +55,7 @@ class FopFarmInteractionTest {
         TcReceiverVirtualChannel receiverVirtualChannel = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, false);
         receiverVirtualChannel.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 sink.add(new SpacePacket(packet, qualityIndicator));
             }
         });

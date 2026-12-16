@@ -58,7 +58,13 @@ UslpFrameConfiguration profile = new UslpFrameConfiguration(
 UslpPacketSender sender = new UslpPacketSender(profile, 0x8123, false, 7);
 AbstractVirtualChannelReceiver<UslpTransferFrame> receiver =
         new UslpVirtualChannelReceiver(0x8123, false, 7, 65542, 3);
-receiver.addPacketListener((firstFrame, packet) -> handlePacket(firstFrame.getMapId(), packet));
+receiver.register(new IVirtualChannelReceiverOutput() {
+    @Override
+    public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                     byte[] packet, boolean qualityIndicator) {
+        handlePacket(((UslpTransferFrame) firstFrame).getMapId(), new SpacePacket(packet, qualityIndicator));
+    }
+});
 List<UslpTransferFrame> frames = sender.sendMapPackets(
         3, List.of(spacePacket), false, new byte[0], null);
 frames.forEach(receiver);
@@ -80,17 +86,17 @@ the new signatures.
 
 ### Common virtual-channel receiver
 
-`AbstractVirtualChannelReceiver<F>` accepts decoded frames and publishes packets to
-listeners registered with `addPacketListener`. Each listener receives the frame
-where the packet started and an `IPacket`. `VirtualChannelReceiverDemux` accepts
-receivers from either protocol family when routing a stream from one master channel.
+`AbstractVirtualChannelReceiver<F>` accepts decoded frames and manages
+`IVirtualChannelReceiverOutput` subscriptions through `register` and `deregister`.
+TM, TC, AOS, and USLP use the same frame and packet callbacks. The Space Packet
+and Encapsulation Packet callbacks receive the starting frame, packet bytes,
+and quality indicator. `VirtualChannelReceiverDemux` accepts receivers from either
+family when routing a stream from one master channel.
 
-`AbstractTmTcAosVirtualChannelReceiver` supplies the TM, TC, and AOS sequencing and
-extraction logic, including the existing `IVirtualChannelReceiverOutput` callbacks for
-frame gaps, raw packet bytes, user data, and bitstreams. `UslpVirtualChannelReceiver`
-implements USLP continuity and reassembly. Its constructor overload taking a
-`BiConsumer` delivers the completing frame to that callback, while common packet
-listeners receive the starting frame.
+`AbstractTmTcAosVirtualChannelReceiver` supplies TM, TC, and AOS sequencing and
+extraction, including gap, user data, and bitstream callbacks where applicable.
+`UslpVirtualChannelReceiver` implements USLP continuity and reassembly and
+publishes complete packets through the shared output interface.
 
 ### OCF
 The eu.dariolucia.ccsds.tmtc.ocf package contains:

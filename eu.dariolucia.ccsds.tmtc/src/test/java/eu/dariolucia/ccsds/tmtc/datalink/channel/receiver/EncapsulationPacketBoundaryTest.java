@@ -115,7 +115,7 @@ class EncapsulationPacketBoundaryTest {
         List<AbstractTransferFrame> firstFrames = new ArrayList<>();
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc,
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,
                     AbstractTransferFrame firstFrame, byte[] data, boolean qualityIndicator) {
                 assertTrue(qualityIndicator);
                 extracted.add(data);
@@ -123,7 +123,7 @@ class EncapsulationPacketBoundaryTest {
             }
 
             @Override
-            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc,
                                     int missingFrames) {
                 fail("The frames are consecutive; reconstruction must not encounter a gap");
             }
