@@ -244,6 +244,7 @@ public abstract class AbstractTmTcAosVirtualChannelSender<T extends AbstractTran
      *
      * @param idlePattern the idle pattern to be used
      */
+    @Override
     public abstract void dispatchIdle(byte[] idlePattern);
 
     /**

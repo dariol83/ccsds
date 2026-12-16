@@ -25,8 +25,8 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannel
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver.Service;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpIdleFrameGenerator;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpPacketSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -54,7 +54,7 @@ class UslpPhaseThreeTest {
     @Test
     void reassemblesVcAndMapAccessAndIgnoresFixedFrameFill() {
         for (UslpFrameConfiguration profile : List.of(FIXED, VARIABLE)) {
-            UslpPacketSender sender = sender(profile);
+            UslpVirtualChannelSender sender = sender(profile);
             Output output = new Output();
             UslpVirtualChannelReceiver receiver = receiver(output, Map.of(0, Service.ACCESS, 3, Service.ACCESS));
             byte[] data = payload(24);
@@ -88,7 +88,7 @@ class UslpPhaseThreeTest {
     @Test
     void accessLossDiscardsIncompleteSduAndRecoversAtNextStart() {
         for (UslpFrameConfiguration profile : List.of(FIXED, VARIABLE)) {
-            UslpPacketSender sender = sender(profile);
+            UslpVirtualChannelSender sender = sender(profile);
             Output output = new Output();
             UslpVirtualChannelReceiver receiver = receiver(output, Map.of(3, Service.ACCESS, 4, Service.ACCESS));
             List<UslpTransferFrame> damaged = sender.sendMapAccess(3, payload(24), false, EMPTY, null);
@@ -105,7 +105,7 @@ class UslpPhaseThreeTest {
 
     @Test
     void mapOctetStreamSharesCountersWithAccessAndKeepsChunksAfterLoss() {
-        UslpPacketSender sender = sender(VARIABLE);
+        UslpVirtualChannelSender sender = sender(VARIABLE);
         Output output = new Output();
         UslpVirtualChannelReceiver receiver = receiver(output, Map.of(0, Service.ACCESS, 3, Service.OCTET_STREAM));
         sender.sendVcAccess(new byte[]{1}, false, EMPTY, null).forEach(receiver);
@@ -137,7 +137,7 @@ class UslpPhaseThreeTest {
         Output output = new Output();
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SCID, false, VCID, Map.of(0, Service.ACCESS), 11);
         receiver.register(output);
-        UslpPacketSender sender = sender(VARIABLE);
+        UslpVirtualChannelSender sender = sender(VARIABLE);
         sender.sendVcAccess(payload(18), false, EMPTY, null).forEach(receiver);
         sender.sendVcAccess(new byte[]{7}, false, EMPTY, null).forEach(receiver);
         assertEquals(1, output.gaps.size());
@@ -148,7 +148,7 @@ class UslpPhaseThreeTest {
 
     @Test
     void annexDWireVectorHasImplicitExpeditedServiceAndNoOrdinaryFields() {
-        UslpPacketSender sender = sender(TRUNCATED);
+        UslpVirtualChannelSender sender = sender(TRUNCATED);
         Output output = new Output();
         UslpVirtualChannelReceiver receiver = receiver(output, Map.of(3, Service.ACCESS));
         sender.sendMapAccess(3, new byte[]{8}, true, EMPTY, null).forEach(receiver);
@@ -180,12 +180,27 @@ class UslpPhaseThreeTest {
 
     @Test
     void oidPatternContinuesAcrossFramesAndInsertAndOcfServicesReceiveFields() {
-        UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 28, 2, true, REQUIRED, 0, 0);
-        UslpIdleFrameGenerator generator = new UslpIdleFrameGenerator(profile, SCID, false);
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 29, 2, true, REQUIRED, 1, 1);
         byte[] insert = {1, 2};
         byte[] ocf = {3, 4, 5, 6};
-        UslpTransferFrame first = generator.generate(insert, ocf);
-        UslpTransferFrame second = generator.generate(insert, ocf);
+        UslpVirtualChannelSender idleSender = new UslpVirtualChannelSender(profile, SCID, false, 63, insert, ocf);
+        AbstractVirtualChannelSender<UslpTransferFrame> sender = idleSender;
+        List<UslpTransferFrame> idleFrames = new ArrayList<>();
+        sender.register((vc, frame, bufferedBytes) -> {
+            assertSame(sender, vc);
+            assertEquals(0, bufferedBytes);
+            idleFrames.add(frame);
+        });
+        sender.dispatchIdle(new byte[]{0x55});
+        assertThrows(IllegalArgumentException.class, () -> idleSender.dispatchIdle(new byte[]{9}, ocf));
+        byte[] nextInsert = {7, 8};
+        idleSender.dispatchIdle(nextInsert, ocf);
+        assertEquals(2, sender.getNbOfEmittedFrames());
+        UslpTransferFrame first = idleFrames.get(0);
+        UslpTransferFrame second = idleFrames.get(1);
+        assertEquals(0, first.getVirtualChannelFrameCount());
+        assertEquals(1, second.getVirtualChannelFrameCount());
+        assertArrayEquals(nextInsert, second.getInsertZoneCopy());
         assertTrue(first.isIdleFrame());
         assertTrue(first.isValid());
         assertEquals(63, first.getVirtualChannelId());
@@ -207,7 +222,7 @@ class UslpPhaseThreeTest {
         assertTrue(delivered.isEmpty());
 
         UslpTransferFrame formatted = new UslpTransferFrameBuilder(profile).setAddress(SCID, false, VCID, 0)
-                .setInsertZone(new byte[2]).setOcf(new byte[4]).setDataZone(ACCESS_START, 5, 2, payload(10)).build();
+                .setSequence(false, false, 0).setInsertZone(new byte[2]).setOcf(new byte[4]).setDataZone(ACCESS_START, 5, 2, payload(10)).build();
         byte[] draft = formatted.getFrameCopy();
         Arrays.fill(draft, draft.length - 2, draft.length, (byte) 0);
         UslpTransferFrame completed = UslpFrameServices.completeVirtualChannelFrame(draft, profile, insert, ocf);
@@ -230,6 +245,17 @@ class UslpPhaseThreeTest {
     }
 
     @Test
+    void idleDispatchUsesOnlyTheReservedFixedLengthChannel() {
+        assertThrows(IllegalStateException.class, () -> sender(FIXED).dispatchIdle(EMPTY));
+        assertThrows(IllegalArgumentException.class, () -> new UslpVirtualChannelSender(VARIABLE, SCID, false, 63));
+        UslpVirtualChannelSender idle = new UslpVirtualChannelSender(FIXED, SCID, false, 63);
+        assertThrows(IllegalStateException.class,
+                () -> idle.sendVcAccess(new byte[]{1}, false, EMPTY, null));
+        assertThrows(IllegalStateException.class, () -> idle.sendVcPackets(List.of(), false, EMPTY, null));
+        assertEquals(0, idle.getNbOfEmittedFrames());
+    }
+
+    @Test
     void frameServiceCanAppendOptionalOcfToVariableFrame() {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 30, 0, true, OPTIONAL, 1, 1);
         UslpTransferFrame draft = sender(profile).sendVcAccess(new byte[]{1, 2}, false, EMPTY, null).get(0);
@@ -249,10 +275,10 @@ class UslpPhaseThreeTest {
             }
             return vcid == VCID ? TRUNCATED : vcid == 6 ? VARIABLE : null;
         });
-        UslpPacketSender sender = sender(TRUNCATED);
+        UslpVirtualChannelSender sender = sender(TRUNCATED);
         List<UslpTransferFrame> ordinary = List.of(
                 sender.sendVcAccess(payload(7), false, EMPTY, null).get(0),
-                new UslpPacketSender(VARIABLE, SCID, false, 6).sendVcAccess(payload(4), true, EMPTY, null).get(0));
+                new UslpVirtualChannelSender(VARIABLE, SCID, false, 6).sendVcAccess(payload(4), true, EMPTY, null).get(0));
         List<UslpTransferFrame> truncated = List.of(sender.sendTruncatedMapAccess(1, payload(3)),
                 sender.sendTruncatedMapAccess(2, new byte[]{8, 9, 10}));
         for (boolean randomized : new boolean[]{true, false}) {
@@ -278,7 +304,7 @@ class UslpPhaseThreeTest {
     @Test
     void randomizedCltuCanExceedOneMaximumLengthFrame() {
         UslpFrameConfiguration large = new UslpFrameConfiguration(false, 65536, 0, false, FORBIDDEN, 1, 1);
-        UslpPacketSender sender = sender(large);
+        UslpVirtualChannelSender sender = sender(large);
         List<UslpTransferFrame> frames = sender.sendVcAccess(payload(70000), false, EMPTY, null);
         UslpCltuCodec codec = new UslpCltuCodec(new UslpFrameBatch(2, (sc, vc) -> large), true);
         assertFrames(frames, codec.decode(codec.encode(frames)));
@@ -291,8 +317,8 @@ class UslpPhaseThreeTest {
         }
     }
 
-    private static UslpPacketSender sender(UslpFrameConfiguration profile) {
-        return new UslpPacketSender(profile, SCID, false, VCID);
+    private static UslpVirtualChannelSender sender(UslpFrameConfiguration profile) {
+        return new UslpVirtualChannelSender(profile, SCID, false, VCID);
     }
 
     private static UslpVirtualChannelReceiver receiver(Output output, Map<Integer, Service> services) {

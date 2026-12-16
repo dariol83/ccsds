@@ -17,7 +17,7 @@ The eu.dariolucia.ccsds.tmtc.datalink package contains:
 `TcVirtualChannelSender`, and `AosVirtualChannelSender` extend
 `AbstractTmTcAosVirtualChannelSender`, which provides their frame buffering,
 pull mode, and protocol-specific access methods. The Space Packet flat mapper
-can also dispatch through `UslpPacketSender`. Bitstream and raw-data sender
+can also dispatch through `UslpVirtualChannelSender`. Bitstream and raw-data sender
 mappers take the TM/TC/AOS-specific sender type.
 
 ### USLP frame codec
@@ -55,7 +55,7 @@ layers.
 
 ### USLP VC and MAP Packet services
 
-Use one `UslpPacketSender` per VC to share frame counters across its MAPs.
+Use one `UslpVirtualChannelSender` per VC to share frame counters across its MAPs.
 `sendVcPackets` uses MAP ID zero. `sendMapPackets` takes the configured MAP ID.
 A send call publishes an entire batch to registered frame listeners in
 transmission order and returns those same frames. Shared `dispatch` uses the
@@ -71,7 +71,7 @@ the batch when required by the frame profile.
 ```java
 UslpFrameConfiguration profile = new UslpFrameConfiguration(
         true, 256, 0, true, UslpFrameConfiguration.OcfPolicy.FORBIDDEN, 1, 1);
-UslpPacketSender sender = new UslpPacketSender(profile, 0x8123, false, 7);
+UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, 0x8123, false, 7);
 AbstractVirtualChannelReceiver<UslpTransferFrame> receiver =
         new UslpVirtualChannelReceiver(0x8123, false, 7, 65542, 3);
 receiver.register(new IVirtualChannelReceiverOutput() {
@@ -107,7 +107,7 @@ the new signatures.
 
 ### USLP Access and Octet Stream services
 
-`UslpPacketSender` shares one pair of VC counters across Packet, Access, and
+`UslpVirtualChannelSender` shares one pair of VC counters across Packet, Access, and
 Octet Stream services. Use `sendVcAccess` for the VC endpoint on MAP zero,
 `sendMapAccess` for a configured MAP, and `sendMapOctetStream` for a
 variable-length MAP Octet Stream. Fixed-length Access frames use the Last Valid
@@ -142,10 +142,11 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
   completion methods apply managed fields and calculate the FECF for external
   frame submissions. Reserve the managed Insert Zone and any required OCF
   in fixed-length submissions.
-- `UslpIdleFrameGenerator` generates fixed-length Only Idle Data frames on
-  VC 63 and MAP zero. Keep the generator alive across frame releases so its
-  Annex H PN sequence continues. Call it when the physical channel scheduler
-  needs an idle frame.
+- Configure a fixed-length `UslpVirtualChannelSender` on VC 63 and call
+  `dispatchIdle` when the physical channel scheduler needs an Only Idle Data
+  frame. Frames are published on MAP zero through `IVirtualChannelSenderOutput`.
+  USLP uses the sender's continuous Annex H PN sequence for the data zone.
+  The two-argument overload supplies per-frame Insert Zone and OCF bytes.
 - A variable-length VC can opt into Annex D with a managed truncated length
   from 6 to 32 octets. `sendTruncatedMapAccess` sends one complete expedited
   MAP Access SDU sized to fill the truncated data zone. The implicit service

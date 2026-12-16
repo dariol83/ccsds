@@ -33,13 +33,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Builds Packet, Access and Octet Stream frames for one USLP VC. Use one sender for all
+ * Builds Packet, Access, Octet Stream or Only Idle Data frames for one USLP VC. Use one sender for all
  * MAPs of that VC so they share the two service-class counters. Callers must
  * serialize access to this sender. Each completed batch is published in order to
  * registered {@link IVirtualChannelSenderOutput} listeners and also returned by
  * the explicit VC and MAP batch methods.
  */
-public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTransferFrame> {
+public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender<UslpTransferFrame> {
+
+    private static final int IDLE_VC_ID = 63;
 
     private final UslpFrameConfiguration configuration;
     private final boolean destination;
@@ -47,35 +49,39 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
     private final byte[] defaultOcf;
     private final int defaultDataZoneCapacity;
     private final long[] nextCount = new long[2];
+    private int idleShiftRegister = -1;
 
     /**
      * @param configuration managed frame parameters
      * @param spacecraftId unsigned spacecraft ID
      * @param destination whether the spacecraft is the destination
-     * @param virtualChannelId user-data VC ID, between 0 and 62
+     * @param virtualChannelId user-data VC ID from 0 to 62, or 63 for fixed-length idle frames
      */
-    public UslpPacketSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
+    public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
                             int virtualChannelId) {
         this(configuration, spacecraftId, destination, virtualChannelId, new byte[0], null);
     }
 
     /**
-     * Configures the frame fields for the default, sequence-controlled VC packet dispatch.
+     * Configures the frame fields for default sequence-controlled packet or idle dispatch.
      * Explicit VC and MAP batches can supply their own fields.
      *
      * @param configuration managed frame parameters
      * @param spacecraftId unsigned spacecraft ID
      * @param destination whether the spacecraft is the destination
-     * @param virtualChannelId user-data VC ID, between 0 and 62
+     * @param virtualChannelId user-data VC ID from 0 to 62, or 63 for fixed-length idle frames
      * @param defaultInsertZone Insert Zone contents for default dispatch, empty when absent
      * @param defaultOcf OCF contents for default dispatch, null when absent
      */
-    public UslpPacketSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
+    public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
                             int virtualChannelId, byte[] defaultInsertZone, byte[] defaultOcf) {
         super(spacecraftId, virtualChannelId, Objects.requireNonNull(configuration, "configuration").isFecfPresent());
         this.configuration = configuration;
-        if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62) {
-            throw new IllegalArgumentException("Invalid USLP packet channel address");
+        if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > IDLE_VC_ID) {
+            throw new IllegalArgumentException("Invalid USLP channel address");
+        }
+        if (virtualChannelId == IDLE_VC_ID && !configuration.isFixedLength()) {
+            throw new IllegalArgumentException("USLP idle VC requires a fixed-length profile");
         }
         this.destination = destination;
         this.defaultInsertZone = defaultInsertZone.clone();
@@ -133,7 +139,7 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
      */
     public List<UslpTransferFrame> sendMapPackets(int mapId, Collection<? extends IPacket> packets, boolean expedited,
                                                   byte[] insertZone, byte[] ocf) {
-        Batch batch = new Batch(mapId, expedited, insertZone, ocf);
+        Batch batch = newDataBatch(mapId, expedited, insertZone, ocf);
         int width = batch.width;
         int capacity = batch.capacity;
         byte[] zone = configuration.isFixedLength() ? new byte[capacity] : null;
@@ -212,7 +218,7 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
      */
     public List<UslpTransferFrame> sendMapAccess(int mapId, byte[] sdu, boolean expedited,
                                                 byte[] insertZone, byte[] ocf) {
-        Batch batch = new Batch(mapId, expedited, insertZone, ocf);
+        Batch batch = newDataBatch(mapId, expedited, insertZone, ocf);
         if (sdu.length == 0 || (sdu.length > batch.capacity && batch.width == 0)) {
             throw new IllegalArgumentException("USLP Access requires a nonempty SDU and a counter for segmentation");
         }
@@ -253,7 +259,7 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
         if (configuration.isFixedLength()) {
             throw new IllegalStateException("USLP MAP Octet Stream requires variable-length frames");
         }
-        Batch batch = new Batch(mapId, expedited, new byte[0], ocf);
+        Batch batch = newDataBatch(mapId, expedited, new byte[0], ocf);
         for (int offset = 0; offset < octets.length; ) {
             int end = offset + Math.min(batch.capacity, octets.length - offset);
             batch.append(ConstructionRule.OCTET_STREAM, UslpTransferFrame.OCTET_STREAM_UPID, -1,
@@ -271,11 +277,64 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
      * @return the transmitted frame
      */
     public UslpTransferFrame sendTruncatedMapAccess(int mapId, byte[] sdu) {
+        requireUserDataChannel();
         UslpTransferFrame frame = new UslpTransferFrameBuilder(configuration)
                 .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
                 .buildTruncated(sdu);
         notifyTransferFrameGenerated(frame, 0);
         return frame;
+    }
+
+    /**
+     * Dispatches an Only Idle Data frame using the default Insert Zone and OCF fields.
+     *
+     * @param idlePattern ignored because USLP requires the continuous Annex H pseudo-noise sequence
+     * @throws IllegalStateException if this sender is configured for a user-data VC
+     */
+    @Override
+    public void dispatchIdle(byte[] idlePattern) {
+        dispatchIdle(defaultInsertZone, defaultOcf);
+    }
+
+    /**
+     * Dispatches an Only Idle Data frame with per-frame Insert Zone and OCF values.
+     * Each call continues the Annex H pseudo-noise sequence from the previous idle frame.
+     *
+     * @param insertZone Insert Service bytes, empty when absent
+     * @param ocf OCF contents, null when absent
+     * @throws IllegalStateException if this sender is configured for a user-data VC
+     */
+    public void dispatchIdle(byte[] insertZone, byte[] ocf) {
+        if (getVirtualChannelId() != IDLE_VC_ID) {
+            throw new IllegalStateException("USLP idle frames require VC " + IDLE_VC_ID);
+        }
+        Batch batch = new Batch(0, false, insertZone, ocf);
+        byte[] zone = new byte[batch.capacity];
+        int register = idleShiftRegister;
+        for (int i = 0; i < zone.length; i++) {
+            int value = 0;
+            for (int j = 0; j < 8; j++) {
+                value = (value << 1) | (register & 1);
+                // Annex H Fibonacci form, with D1 in bit 31 and D32 in bit 0.
+                int feedback = ((register >>> 31) ^ (register >>> 30) ^ (register >>> 10) ^ register) & 1;
+                register = (register >>> 1) | (feedback << 31);
+            }
+            zone[i] = (byte) value;
+        }
+        batch.append(ConstructionRule.ACCESS_START, 31, zone.length - 1, zone);
+        idleShiftRegister = register;
+        batch.publish();
+    }
+
+    private Batch newDataBatch(int mapId, boolean expedited, byte[] insertZone, byte[] ocf) {
+        requireUserDataChannel();
+        return new Batch(mapId, expedited, insertZone, ocf);
+    }
+
+    private void requireUserDataChannel() {
+        if (getVirtualChannelId() == IDLE_VC_ID) {
+            throw new IllegalStateException("USLP VC " + IDLE_VC_ID + " is reserved for idle frames");
+        }
     }
 
     private static ConstructionRule segmentRule(boolean first, boolean last) {

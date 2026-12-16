@@ -28,7 +28,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelRe
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelSpacePacketDemuxMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpPacketSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function.VirtualChannelSenderSpacePacketFlatMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
@@ -98,7 +98,7 @@ class UslpPacketServiceTest {
 
     @Test
     void variableSegmentationLossAndIndependentQos() {
-        UslpPacketSender sender = sender(VARIABLE);
+        UslpVirtualChannelSender sender = sender(VARIABLE);
         SpacePacket lost = packet(4, 17);
         SpacePacket good = packet(5, 15);
         SpacePacket expedited = packet(6, 1);
@@ -132,7 +132,7 @@ class UslpPacketServiceTest {
 
     @Test
     void variableCounterWrapAndCorruptFrames() {
-        UslpPacketSender sender = sender(VARIABLE);
+        UslpVirtualChannelSender sender = sender(VARIABLE);
         SpacePacket small = packet(1, 1);
         for (int i = 0; i < 255; ++i) {
             sender.sendVcPackets(List.of(small), false, EMPTY, null);
@@ -187,7 +187,7 @@ class UslpPacketServiceTest {
     void commonReceiverReportsTheStartingFrameThroughTheDemux() {
         for (UslpFrameConfiguration profile : List.of(FIXED, VARIABLE)) {
             SpacePacket packet = packet(1, 21);
-            UslpPacketSender sender = sender(profile);
+            UslpVirtualChannelSender sender = sender(profile);
             List<UslpTransferFrame> frames = sender.sendMapPackets(3, List.of(packet), false, EMPTY, null);
             List<UslpTransferFrame> firstFrames = new ArrayList<>();
             List<AbstractTransferFrame> receivedFrames = new ArrayList<>();
@@ -382,7 +382,7 @@ class UslpPacketServiceTest {
         byte[] insertZone = {1, 2};
         byte[] ocf = {3, 4, 5, 6};
         AbstractVirtualChannelSender<UslpTransferFrame> sender =
-                new UslpPacketSender(profile, 0x8123, false, 5, insertZone, ocf);
+                new UslpVirtualChannelSender(profile, 0x8123, false, 5, insertZone, ocf);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
         VirtualChannelSpacePacketDemuxMapper<UslpTransferFrame> receiveMapper = new VirtualChannelSpacePacketDemuxMapper<>();
         receiveMapper.register(receiver);
@@ -425,7 +425,7 @@ class UslpPacketServiceTest {
     @Test
     void explicitMapBatchEmitsReturnedFramesOnlyAfterSuccessfulEncoding() {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 20, 0, false, FORBIDDEN, 0, 0);
-        UslpPacketSender sender = sender(profile);
+        UslpVirtualChannelSender sender = sender(profile);
         List<UslpTransferFrame> notified = new ArrayList<>();
         sender.register((vc, frame, bufferedBytes) -> notified.add(frame));
         SpacePacket good = packet(1, 1);
@@ -440,8 +440,8 @@ class UslpPacketServiceTest {
         assertTrue(emitted.stream().allMatch(frame -> frame.getMapId() == 3 && frame.isExpedited()));
     }
 
-    private static UslpPacketSender sender(UslpFrameConfiguration profile) {
-        return new UslpPacketSender(profile, 0x8123, false, 5);
+    private static UslpVirtualChannelSender sender(UslpFrameConfiguration profile) {
+        return new UslpVirtualChannelSender(profile, 0x8123, false, 5);
     }
 
     private static UslpVirtualChannelReceiver receiver(List<IPacket> received) {
