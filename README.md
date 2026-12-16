@@ -46,6 +46,9 @@ frames, AOS frames, Space Packets, Encapsulation Packets and full FARM/FOP imple
 encoding/decoding of space packets and encapsulation packets into TM frames, TC frames or AOS frames. It also provides 
 some basic encodings (e.g. CLTU encoding/decoding, randomization, FECF encoding/checking, Reed-Solomon encoding, detection and correction).
 
+The module also provides a frame codec for ordinary fixed- and variable-length
+[USLP transfer frames](eu.dariolucia.ccsds.tmtc/README.md#uslp-frame-codec).
+
 A simple graphical interface to inspect TM/TC/AOS/Space Packet data as stream is provided as separate module 
 (eu.dariolucia.ccsds.inspector). It is possible to implement custom connectors to allow inspection of data delivered 
 from a custom source/protocol/format by providing a new service (in Java 11 terms) implementing the interface 

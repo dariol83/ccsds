@@ -10,6 +10,44 @@ The eu.dariolucia.ccsds.tmtc.datalink package contains:
 - Java object to receive TM frames, TC frames and AOS frames, extracting user data bytes or reconstructing space packets as per allocated virtual channel;
 - A set of utility classes to exploit the Java Stream approach and the Java 9 Reactive Stream paradigm introduced in Java 9.
 
+### USLP frame codec
+
+`UslpTransferFrame` and `UslpTransferFrameBuilder` parse and build ordinary fixed- and
+variable-length frames as specified by [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf).
+Supply a `UslpFrameConfiguration` with the exact or maximum frame length, Insert Zone
+length, FECF and OCF policies, and the counter width for each service class. Select the
+configuration for the incoming VC before decoding. The decoder takes one complete frame.
+
+```java
+UslpFrameConfiguration profile = new UslpFrameConfiguration(
+        false, 1024, 0, true, UslpFrameConfiguration.OcfPolicy.OPTIONAL, 0, 0);
+
+UslpTransferFrame frame = new UslpTransferFrameBuilder(profile)
+        .setAddress(0x8123, false, 7, 0)
+        .setDataZone(UslpTransferFrame.ConstructionRule.UNSEGMENTED, 0, -1, packetBytes)
+        .build();
+
+UslpTransferFrame decoded = UslpTransferFrame.decodingFunction(profile).apply(frame.getFrame());
+if (decoded.isValid()) {
+    byte[] dataZone = decoded.getDataZoneCopy();
+}
+```
+
+Here, `packetBytes` contains a complete packet and UPID 0 identifies packet data. For
+fixed-length rules the pointer is an unsigned TFDZ-relative offset, with `0xFFFF` indicating
+no applicable boundary. The builder requires the complete TFDZ, including any fixed-length
+fill. `getDataFieldCopy()` includes the TFDF header. A malformed header raises
+`IllegalArgumentException`. An FECF mismatch is reported by `isValid()`.
+
+This phase covers the wire format and treats TFDZ contents as opaque. It leaves service
+processing (including segmentation, reassembly and idle-pattern generation), COP, SDLS,
+Annex D truncated frames, and channel acquisition to separate layers.
+
+The shared transfer-frame getters `getSpacecraftId()`, `getDataFieldStart()` and
+`getOcfStart()` now return `int`. `getVirtualChannelFrameCount()` returns `long`, with
+USLP returning `-1` when the field is absent. Recompile downstream consumers against
+the new signatures.
+
 ### OCF
 The eu.dariolucia.ccsds.tmtc.ocf package contains:
 - Java objects to construct CLCW objects using a Builder pattern;
