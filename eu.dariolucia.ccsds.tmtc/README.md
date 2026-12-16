@@ -23,7 +23,7 @@ mappers take the TM/TC/AOS-specific sender type.
 ### USLP frame codec
 
 `UslpTransferFrame` and `UslpTransferFrameBuilder` parse and build ordinary fixed- and
-variable-length frames as specified by [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf).
+variable-length frames, plus managed Annex D truncated frames as specified by [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf).
 Supply a `UslpFrameConfiguration` with the exact or maximum frame length, Insert Zone
 length, FECF and OCF policies, and the counter width for each service class. Select the
 configuration for the incoming VC before decoding. The decoder takes one complete frame.
@@ -49,8 +49,9 @@ no applicable boundary. The builder requires the complete TFDZ, including any fi
 fill. `getDataFieldCopy()` includes the TFDF header. A malformed header raises
 `IllegalArgumentException`. An FECF mismatch is reported by `isValid()`.
 
-The codec treats TFDZ contents as opaque. COP, SDLS, Annex D truncated frames,
-and channel acquisition are separate layers.
+The frame codec exposes the raw TFDZ. The channel services below interpret its
+contents. COP, SDLS, physical-link acquisition and release scheduling are separate
+layers.
 
 ### USLP VC and MAP Packet services
 
@@ -103,6 +104,62 @@ The shared transfer-frame getters `getSpacecraftId()`, `getDataFieldStart()` and
 `getOcfStart()` now return `int`. `getVirtualChannelFrameCount()` returns `long`, with
 USLP returning `-1` when the field is absent. Recompile downstream consumers against
 the new signatures.
+
+### USLP Access and Octet Stream services
+
+`UslpPacketSender` shares one pair of VC counters across Packet, Access, and
+Octet Stream services. Use `sendVcAccess` for the VC endpoint on MAP zero,
+`sendMapAccess` for a configured MAP, and `sendMapOctetStream` for a
+variable-length MAP Octet Stream. Fixed-length Access frames use the Last Valid
+Octet Pointer and zero fill beyond it. Variable-length Access uses the start,
+continuation, last, and unsegmented construction rules.
+
+Configure each receive endpoint with a `UslpVirtualChannelReceiver.Service`.
+Register an `IVirtualChannelReceiverOutput` to receive complete Access SDUs
+through `accessSduExtracted` or Octet Stream chunks through
+`octetStreamDataExtracted`. After a loss, the receiver reports a gap and
+discards an incomplete Access SDU whose length is unknown. The next valid
+Access start or standalone SDU resumes delivery. Octet Stream reception
+continues with the next received chunk.
+
+```java
+UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(
+        0x8123, false, 7, Map.of(3, UslpVirtualChannelReceiver.Service.ACCESS), 65536);
+receiver.register(new IVirtualChannelReceiverOutput() {
+    @Override
+    public void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc,
+                                   UslpTransferFrame firstFrame, byte[] sdu) {
+        handleAccess(firstFrame.getMapId(), sdu);
+    }
+});
+sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
+```
+
+### USLP frame services, idle frames, and coding batches
+
+- `UslpFrameServices` routes validated frames to Master Channel Frame or
+  Virtual Channel Frame consumers and extracts Insert and OCF SDUs. Its
+  completion methods apply managed fields and calculate the FECF for external
+  frame submissions. Reserve the managed Insert Zone and any required OCF
+  in fixed-length submissions.
+- `UslpIdleFrameGenerator` generates fixed-length Only Idle Data frames on
+  VC 63 and MAP zero. Keep the generator alive across frame releases so its
+  Annex H PN sequence continues. Call it when the physical channel scheduler
+  needs an idle frame.
+- A variable-length VC can opt into Annex D with a managed truncated length
+  from 6 to 32 octets. `sendTruncatedMapAccess` sends one complete expedited
+  MAP Access SDU sized to fill the truncated data zone. The implicit service
+  uses no ordinary VC counter, Insert Zone, OCF, or FECF. This profile covers
+  non-SDLS truncated frames.
+- `UslpFrameBatch` packs and delimits multiple frames for a coding sublayer.
+  It enforces the managed frame limit and keeps ordinary and truncated
+  frames in separate batches. `UslpCltuCodec` integrates the existing BCH
+  encoder, continuous batch randomization when enabled, and trailing fill
+  removal. For an external coding implementation such as LDPC, use
+  `UslpFrameBatch` with that implementation's decoded data and fill limit.
+
+The wire rules follow [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf)
+and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
 
 ### Common virtual-channel receiver
 

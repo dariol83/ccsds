@@ -25,7 +25,7 @@ import java.util.Arrays;
 import java.util.OptionalInt;
 
 /**
- * Non-truncated Unified Space Data Link Protocol transfer frame (CCSDS 732.1-B-3, section 4).
+ * Unified Space Data Link Protocol transfer frame (CCSDS 732.1-B-3, section 4 and Annex D).
  * The Transfer Frame Data Field (TFDF) includes its header and the Transfer Frame Data Zone (TFDZ).
  * Malformed frames are rejected, while an FECF mismatch is reported through {@link #isValid()}.
  */
@@ -62,10 +62,18 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
         }
     }
 
+    /** UPID for user-defined MAP Octet Stream data. */
+    public static final int OCTET_STREAM_UPID = 4;
+    /** UPID for Mission-specific Information-1 MAP or VC Access SDUs. */
+    public static final int ACCESS_UPID = 5;
+
+    private static final int ADDRESS_LENGTH = 4;
     private static final int BASE_HEADER_LENGTH = 7;
     private static final int IDLE_VCID = 63;
     private static final int IDLE_UPID = 31;
+    private static final int UNSEGMENTED_HEADER = 0xE0;
 
+    private final boolean truncated;
     private final boolean destination;
     private final boolean expedited;
     private final boolean protocolControlCommand;
@@ -78,7 +86,7 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     private final int dataZoneStart;
 
     /**
-     * Decodes one ordinary USLP frame. As with other TMTC frames, the caller retains ownership
+     * Decodes a USLP frame according to the managed VC configuration. As with other TMTC frames, the caller retains ownership
      * of the input array and must keep it unchanged.
      *
      * @param frame exactly one transfer frame
@@ -86,20 +94,42 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
      * @throws IllegalArgumentException if the header, lengths or managed fields are inconsistent
      */
     public UslpTransferFrame(byte[] frame, UslpFrameConfiguration configuration) {
-        super(frame, configuration.isFecfPresent());
-        require(frame.length >= BASE_HEADER_LENGTH && frame.length <= configuration.getFrameLengthLimit()
-                && (!configuration.isFixedLength() || frame.length == configuration.getFrameLengthLimit()),
-                "Frame size disagrees with managed length");
+        super(frame, !isTruncatedHeader(frame) && configuration.isFecfPresent());
+        require(frame.length >= ADDRESS_LENGTH, "Missing USLP address");
         ByteBuffer input = ByteBuffer.wrap(frame);
         int address = input.getInt();
         transferFrameVersionNumber = (short) (address >>> 28);
         require(transferFrameVersionNumber == VERSION, "Unexpected transfer frame version");
-        require((address & 1) == 0, "Truncated frames are unsupported");
+        truncated = (address & 1) != 0;
         spacecraftId = (address >>> 12) & 0xFFFF;
         destination = (address & 0x800) != 0;
         virtualChannelId = (short) ((address >>> 5) & 0x3F);
         mapId = (address >>> 1) & 0xF;
 
+        if (truncated) {
+            require(configuration.getTruncatedFrameLength() == frame.length && !isIdleFrame(),
+                    "Truncated frame disagrees with managed length or uses the idle VC");
+            require(Byte.toUnsignedInt(frame[ADDRESS_LENGTH]) == (UNSEGMENTED_HEADER | ACCESS_UPID),
+                    "Invalid truncated USLP TFDF header");
+            expedited = true;
+            protocolControlCommand = false;
+            countLength = 0;
+            virtualChannelFrameCount = -1;
+            ocfStart = -1;
+            insertZoneStart = ADDRESS_LENGTH;
+            dataFieldStart = ADDRESS_LENGTH;
+            dataFieldLength = frame.length - ADDRESS_LENGTH;
+            constructionRule = ConstructionRule.UNSEGMENTED;
+            protocolIdentifier = ACCESS_UPID;
+            pointer = OptionalInt.empty();
+            dataZoneStart = ADDRESS_LENGTH + 1;
+            valid = true;
+            return;
+        }
+
+        require(frame.length >= BASE_HEADER_LENGTH && frame.length <= configuration.getFrameLengthLimit()
+                && (!configuration.isFixedLength() || frame.length == configuration.getFrameLengthLimit()),
+                "Frame size disagrees with managed length");
         require(Short.toUnsignedInt(input.getShort()) + 1 == frame.length, "Encoded frame length disagrees with input");
         int flags = Byte.toUnsignedInt(input.get());
         expedited = (flags & 0x80) != 0;
@@ -159,6 +189,13 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     public static IDecodingFunction<UslpTransferFrame> decodingFunction(UslpFrameConfiguration configuration) {
         return frame -> new UslpTransferFrame(frame, configuration);
     }
+
+    private static boolean isTruncatedHeader(byte[] frame) {
+        return frame.length >= ADDRESS_LENGTH && (frame[ADDRESS_LENGTH - 1] & 1) != 0;
+    }
+
+    /** @return whether this is an Annex D truncated transfer frame */
+    public boolean isTruncated() { return truncated; }
 
     private static void require(boolean condition, String message) {
         if (!condition) {

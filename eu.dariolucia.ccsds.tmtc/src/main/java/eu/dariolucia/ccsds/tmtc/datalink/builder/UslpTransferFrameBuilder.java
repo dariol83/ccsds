@@ -141,6 +141,31 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
         return this;
     }
 
+    /**
+     * Builds an Annex D frame with the configured address and one complete MAP Access SDU.
+     * Its expedited QoS is implicit and it carries no Insert Zone, OCF, counter or FECF.
+     *
+     * @param dataZone the complete Access SDU, sized to fill the managed truncated frame
+     * @return the truncated frame
+     * @throws IllegalArgumentException if truncation is disabled or the SDU has the wrong length
+     */
+    public UslpTransferFrame buildTruncated(byte[] dataZone) {
+        int length = configuration.getTruncatedFrameLength();
+        if (length == 0 || dataZone.length != length - 5) {
+            throw new IllegalArgumentException("SDU size disagrees with managed USLP truncated length");
+        }
+        ByteBuffer output = ByteBuffer.allocate(length);
+        output.putInt(address() | 1);
+        output.put((byte) ((ConstructionRule.UNSEGMENTED.getCode() << 5) | UslpTransferFrame.ACCESS_UPID));
+        output.put(dataZone);
+        return new UslpTransferFrame(output.array(), configuration);
+    }
+
+    private int address() {
+        return (UslpTransferFrame.VERSION << 28) | (spacecraftId << 12)
+                | (destination ? 0x800 : 0) | (vcId << 5) | (mapId << 1);
+    }
+
     private int overhead() {
         return 7 + configuration.getFrameCountLength(expedited) + configuration.getInsertZoneLength()
                 + (configuration.isFixedLength() ? 3 : 1)
@@ -178,8 +203,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
 
         ByteBuffer output = ByteBuffer.allocate(frameLength);
         // The least significant bit of the address is zero for an ordinary primary header.
-        output.putInt((UslpTransferFrame.VERSION << 28) | (spacecraftId << 12)
-                | (destination ? 0x800 : 0) | (vcId << 5) | (mapId << 1));
+        output.putInt(address());
         output.putShort((short) (frameLength - 1));
         output.put((byte) ((expedited ? 0x80 : 0) | (protocolControlCommand ? 0x40 : 0)
                 | (ocf == null ? 0 : 0x08) | countLength));

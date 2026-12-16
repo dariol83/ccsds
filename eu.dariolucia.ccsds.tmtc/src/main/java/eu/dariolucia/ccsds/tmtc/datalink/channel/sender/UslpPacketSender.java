@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Builds USLP VC Packet and MAP Packet frames for one VC. Use one sender for all
+ * Builds Packet, Access and Octet Stream frames for one USLP VC. Use one sender for all
  * MAPs of that VC so they share the two service-class counters. Callers must
  * serialize access to this sender. Each completed batch is published in order to
  * registered {@link IVirtualChannelSenderOutput} listeners and also returned by
@@ -133,19 +133,9 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
      */
     public List<UslpTransferFrame> sendMapPackets(int mapId, Collection<? extends IPacket> packets, boolean expedited,
                                                   byte[] insertZone, byte[] ocf) {
-        int qos = expedited ? 1 : 0;
-        int width = configuration.getFrameCountLength(expedited);
-        long mask = (1L << (8 * width)) - 1;
-        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(configuration)
-                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
-                .setSequence(expedited, false, width == 0 ? -1 : nextCount[qos])
-                .setInsertZone(insertZone)
-                .setOcf(ocf);
-        int capacity = builder.getFreeUserDataLength();
-        if (capacity == 0) {
-            throw new IllegalArgumentException("USLP frame has no packet data capacity");
-        }
-        List<UslpTransferFrame> frames = new ArrayList<>();
+        Batch batch = new Batch(mapId, expedited, insertZone, ocf);
+        int width = batch.width;
+        int capacity = batch.capacity;
         byte[] zone = configuration.isFixedLength() ? new byte[capacity] : null;
         int used = 0;
         int pointer = UslpTransferFrame.NO_BOUNDARY;
@@ -160,7 +150,7 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
                 }
                 if (zone != null && data.length > capacity - used) {
                     int finalPointer = fill(zone, used, pointer);
-                    append(frames, builder, expedited, qos, width, mask, ConstructionRule.PACKETS, finalPointer, zone);
+                    batch.append(ConstructionRule.PACKETS, 0, finalPointer, zone);
                     used = 0;
                     pointer = UslpTransferFrame.NO_BOUNDARY;
                 }
@@ -175,7 +165,7 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
                     used += length;
                     offset += length;
                     if (used == capacity) {
-                        append(frames, builder, expedited, qos, width, mask, ConstructionRule.PACKETS, pointer, zone);
+                        batch.append(ConstructionRule.PACKETS, 0, pointer, zone);
                         used = 0;
                         pointer = UslpTransferFrame.NO_BOUNDARY;
                     }
@@ -183,27 +173,116 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
             } else {
                 for (int offset = 0; offset < data.length; ) {
                     int end = offset + Math.min(capacity, data.length - offset);
-                    ConstructionRule rule;
-                    if (offset == 0) {
-                        rule = end == data.length ? ConstructionRule.UNSEGMENTED : ConstructionRule.START_SEGMENT;
-                    } else {
-                        rule = end == data.length ? ConstructionRule.LAST_SEGMENT : ConstructionRule.CONTINUING_SEGMENT;
-                    }
-                    append(frames, builder, expedited, qos, width, mask, rule, -1, Arrays.copyOfRange(data, offset, end));
+                    ConstructionRule rule = segmentRule(offset == 0, end == data.length);
+                    batch.append(rule, 0, -1, Arrays.copyOfRange(data, offset, end));
                     offset = end;
                 }
             }
         }
         if (used != 0) {
             int finalPointer = fill(zone, used, pointer);
-            append(frames, builder, expedited, qos, width, mask, ConstructionRule.PACKETS, finalPointer, zone);
+            batch.append(ConstructionRule.PACKETS, 0, finalPointer, zone);
         }
-        nextCount[qos] = (nextCount[qos] + frames.size()) & mask;
-        // A batch is fully encoded before publication and leaves no pending frame.
-        for (UslpTransferFrame frame : frames) {
-            notifyTransferFrameGenerated(frame, 0);
+        return batch.publish();
+    }
+
+    /**
+     * Sends one VC Access SDU using MAP ID zero.
+     *
+     * @param sdu the complete Access SDU
+     * @param expedited whether to use the expedited service
+     * @param insertZone Insert Zone contents, empty when absent
+     * @param ocf OCF contents, null when absent
+     * @return frames in transmission order
+     */
+    public List<UslpTransferFrame> sendVcAccess(byte[] sdu, boolean expedited, byte[] insertZone, byte[] ocf) {
+        return sendMapAccess(0, sdu, expedited, insertZone, ocf);
+    }
+
+    /**
+     * Sends one MAP Access SDU. Fixed-length frames use a Last Valid Octet Pointer
+     * and zero fill in the last zone. Variable-length frames use segment rules.
+     *
+     * @param mapId managed MAP ID
+     * @param sdu the complete Access SDU
+     * @param expedited whether to use the expedited service
+     * @param insertZone Insert Zone contents, empty when absent
+     * @param ocf OCF contents, null when absent
+     * @return frames in transmission order
+     */
+    public List<UslpTransferFrame> sendMapAccess(int mapId, byte[] sdu, boolean expedited,
+                                                byte[] insertZone, byte[] ocf) {
+        Batch batch = new Batch(mapId, expedited, insertZone, ocf);
+        if (sdu.length == 0 || (sdu.length > batch.capacity && batch.width == 0)) {
+            throw new IllegalArgumentException("USLP Access requires a nonempty SDU and a counter for segmentation");
         }
-        return frames;
+        boolean fixed = configuration.isFixedLength();
+        for (int offset = 0; offset < sdu.length; ) {
+            int length = Math.min(batch.capacity, sdu.length - offset);
+            boolean first = offset == 0;
+            boolean last = offset + length == sdu.length;
+            ConstructionRule rule;
+            int pointer = -1;
+            byte[] zone;
+            if (fixed) {
+                rule = first ? ConstructionRule.ACCESS_START : ConstructionRule.ACCESS_CONTINUATION;
+                pointer = last ? length - 1 : UslpTransferFrame.NO_BOUNDARY;
+                zone = new byte[batch.capacity];
+                System.arraycopy(sdu, offset, zone, 0, length);
+            } else {
+                rule = segmentRule(first, last);
+                zone = Arrays.copyOfRange(sdu, offset, offset + length);
+            }
+            batch.append(rule, UslpTransferFrame.ACCESS_UPID, pointer, zone);
+            offset += length;
+        }
+        return batch.publish();
+    }
+
+    /**
+     * Sends octets in order on a variable-length MAP Octet Stream endpoint.
+     * Each generated frame carries one chunk, without SDU boundaries.
+     *
+     * @param mapId managed MAP ID
+     * @param octets octets to send
+     * @param expedited whether to use the expedited service
+     * @param ocf OCF contents, null when absent
+     * @return frames in transmission order
+     */
+    public List<UslpTransferFrame> sendMapOctetStream(int mapId, byte[] octets, boolean expedited, byte[] ocf) {
+        if (configuration.isFixedLength()) {
+            throw new IllegalStateException("USLP MAP Octet Stream requires variable-length frames");
+        }
+        Batch batch = new Batch(mapId, expedited, new byte[0], ocf);
+        for (int offset = 0; offset < octets.length; ) {
+            int end = offset + Math.min(batch.capacity, octets.length - offset);
+            batch.append(ConstructionRule.OCTET_STREAM, UslpTransferFrame.OCTET_STREAM_UPID, -1,
+                    Arrays.copyOfRange(octets, offset, end));
+            offset = end;
+        }
+        return batch.publish();
+    }
+
+    /**
+     * Sends a single expedited Annex D MAP Access frame without advancing either ordinary frame counter.
+     *
+     * @param mapId managed MAP ID
+     * @param sdu the complete SDU, sized to fill the truncated data zone
+     * @return the transmitted frame
+     */
+    public UslpTransferFrame sendTruncatedMapAccess(int mapId, byte[] sdu) {
+        UslpTransferFrame frame = new UslpTransferFrameBuilder(configuration)
+                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
+                .buildTruncated(sdu);
+        notifyTransferFrameGenerated(frame, 0);
+        return frame;
+    }
+
+    private static ConstructionRule segmentRule(boolean first, boolean last) {
+        if (first) {
+            return last ? ConstructionRule.UNSEGMENTED : ConstructionRule.START_SEGMENT;
+        }
+        return last ? ConstructionRule.LAST_SEGMENT : ConstructionRule.CONTINUING_SEGMENT;
     }
 
     private static int fill(byte[] zone, int used, int pointer) {
@@ -216,9 +295,43 @@ public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTra
         return pointer == UslpTransferFrame.NO_BOUNDARY ? used : pointer;
     }
 
-    private void append(List<UslpTransferFrame> frames, UslpTransferFrameBuilder builder, boolean expedited,
-                        int qos, int width, long mask, ConstructionRule rule, int pointer, byte[] data) {
-        long count = width == 0 ? -1 : (nextCount[qos] + frames.size()) & mask;
-        frames.add(builder.setSequence(expedited, false, count).setDataZone(rule, 0, pointer, data).build());
+    private final class Batch {
+        private final boolean expedited;
+        private final int qos;
+        private final int width;
+        private final long mask;
+        private final UslpTransferFrameBuilder builder;
+        private final int capacity;
+        private final List<UslpTransferFrame> frames = new ArrayList<>();
+
+        private Batch(int mapId, boolean expedited, byte[] insertZone, byte[] ocf) {
+            this.expedited = expedited;
+            qos = expedited ? 1 : 0;
+            width = configuration.getFrameCountLength(expedited);
+            mask = (1L << (8 * width)) - 1;
+            builder = new UslpTransferFrameBuilder(configuration)
+                    .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
+                    .setSequence(expedited, false, width == 0 ? -1 : nextCount[qos])
+                    .setInsertZone(insertZone)
+                    .setOcf(ocf);
+            capacity = builder.getFreeUserDataLength();
+            if (capacity == 0) {
+                throw new IllegalArgumentException("USLP frame has no user data capacity");
+            }
+        }
+
+        private void append(ConstructionRule rule, int upid, int pointer, byte[] data) {
+            long count = width == 0 ? -1 : (nextCount[qos] + frames.size()) & mask;
+            frames.add(builder.setSequence(expedited, false, count).setDataZone(rule, upid, pointer, data).build());
+        }
+
+        private List<UslpTransferFrame> publish() {
+            nextCount[qos] = (nextCount[qos] + frames.size()) & mask;
+            // Publish only after the entire batch has been encoded successfully.
+            for (UslpTransferFrame frame : frames) {
+                notifyTransferFrameGenerated(frame, 0);
+            }
+            return frames;
+        }
     }
 }

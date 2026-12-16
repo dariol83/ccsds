@@ -22,22 +22,38 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * Extracts Space and Encapsulation Packets from a USLP VC and reports interruptions. The receiver
+ * Extracts Packet, Access and Octet Stream data from a USLP VC and reports interruptions. The receiver
  * keeps separate continuity and assembly state for each service class. Only
  * one packet per class may be pending, and its continuation must use the same MAP.
  * Instances are intended for serial, in-order frame delivery.
  */
 public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelReceiver<UslpTransferFrame> {
 
+    /** Managed service at a MAP endpoint. MAP zero also serves VC Packet or VC Access. */
+    public enum Service {
+        /** Space and Encapsulation Packets. */ PACKET(0),
+        /** VC or MAP Access SDUs. */ ACCESS(UslpTransferFrame.ACCESS_UPID),
+        /** MAP Octet Stream chunks. */ OCTET_STREAM(UslpTransferFrame.OCTET_STREAM_UPID);
+
+        private final int upid;
+
+        Service(int upid) {
+            this.upid = upid;
+        }
+    }
+
     private final int spacecraftId;
     private final boolean destination;
-    private final int maxPacketLength;
-    private final boolean[] acceptedMaps = new boolean[16];
+    private final int maxSduLength;
+    private final Service[] services = new Service[16];
     private final Assembly[] assemblies = {new Assembly(), new Assembly()};
 
     /**
@@ -51,23 +67,46 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxPacketLength,
                                       int... mapIds) {
+        this(spacecraftId, destination, virtualChannelId, maxPacketLength);
+        if (mapIds.length == 0) {
+            services[0] = Service.PACKET;
+        }
+        for (int mapId : mapIds) {
+            configure(mapId, Service.PACKET);
+        }
+    }
+
+    /**
+     * Creates a receiver with one managed service per enabled MAP endpoint.
+     *
+     * @param spacecraftId unsigned spacecraft ID
+     * @param destination whether the spacecraft is the destination
+     * @param virtualChannelId user-data VC ID, between 0 and 62
+     * @param services enabled MAP IDs and their services
+     * @param maxSduLength maximum accepted Packet or Access SDU length in octets
+     */
+    public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId,
+                                      Map<Integer, Service> services, int maxSduLength) {
+        this(spacecraftId, destination, virtualChannelId, maxSduLength);
+        services.forEach(this::configure);
+    }
+
+    private UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxSduLength) {
         super(virtualChannelId);
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62
-                || maxPacketLength < 1) {
-            throw new IllegalArgumentException("Invalid USLP packet receive configuration");
+                || maxSduLength < 1) {
+            throw new IllegalArgumentException("Invalid USLP receive configuration");
         }
         this.spacecraftId = spacecraftId;
         this.destination = destination;
-        this.maxPacketLength = maxPacketLength;
-        if (mapIds.length == 0) {
-            acceptedMaps[0] = true;
+        this.maxSduLength = maxSduLength;
+    }
+
+    private void configure(int mapId, Service service) {
+        if (mapId < 0 || mapId >= services.length) {
+            throw new IllegalArgumentException("Invalid MAP ID: " + mapId);
         }
-        for (int mapId : mapIds) {
-            if (mapId < 0 || mapId >= acceptedMaps.length) {
-                throw new IllegalArgumentException("Invalid MAP ID: " + mapId);
-            }
-            acceptedMaps[mapId] = true;
-        }
+        services[mapId] = Objects.requireNonNull(service, "service");
     }
 
     /**
@@ -86,6 +125,11 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             return;
         }
         Assembly state = assemblies[frame.isExpedited() ? 1 : 0];
+        Service service = services[frame.getMapId()];
+        if (frame.isTruncated()) {
+            receiveTruncated(frame, state, service);
+            return;
+        }
         int width = frame.getFrameCountLength();
         long count = frame.getVirtualChannelFrameCount();
         long mask = (1L << (8 * width)) - 1;
@@ -94,7 +138,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         }
         notifyTransferFrameReceived(frame);
         ConstructionRule rule = frame.getConstructionRule();
-        boolean fixed = rule == ConstructionRule.PACKETS;
+        boolean fixed = rule.hasPointer();
         long expectedCount = width > 0 && state.width == width && state.lastCount >= 0
                 ? (state.lastCount + 1) & mask : -1;
         long missingFrames = expectedCount >= 0 ? (count - expectedCount) & mask : -1;
@@ -107,20 +151,102 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         state.mapId = frame.getMapId();
         state.fixed = fixed;
 
-        if (frame.isProtocolControlCommand() || frame.getProtocolIdentifier() != 0 || !acceptedMaps[state.mapId]) {
+        if (frame.isProtocolControlCommand() || service == null || frame.getProtocolIdentifier() != service.upid) {
             state.interrupt(reception);
         } else {
             byte[] zone = frame.getDataZoneCopy();
-            if (fixed) {
-                receiveFixed(frame, frame.getPointer().orElseThrow(), state, zone, reception);
-            } else {
-                receiveVariable(frame, state, zone, reception);
+            switch (service) {
+                case ACCESS:
+                    receiveAccess(frame, state, zone, reception);
+                    break;
+                case OCTET_STREAM:
+                    if (rule == ConstructionRule.OCTET_STREAM) {
+                        reception.serviceOutput = () -> notifyListeners(o -> o.octetStreamDataExtracted(this, frame, zone));
+                    } else {
+                        reception.gap = true;
+                    }
+                    break;
+                case PACKET:
+                    if (rule == ConstructionRule.PACKETS) {
+                        receiveFixed(frame, frame.getPointer().orElseThrow(), state, zone, reception);
+                    } else {
+                        receiveVariable(frame, state, zone, reception);
+                    }
+                    break;
+                default:
+                    throw new AssertionError(service);
             }
             if (width == 0) {
                 state.interrupt(reception);
             }
         }
         reception.publish();
+    }
+
+    private void receiveTruncated(UslpTransferFrame frame, Assembly state, Service service) {
+        notifyTransferFrameReceived(frame);
+        Reception reception = new Reception(-1, -1, -1);
+        // Annex D frames are expedited and do not consume the ordinary VC frame count.
+        state.interrupt(reception);
+        if (service == Service.ACCESS) {
+            if (frame.getDataZoneLength() <= maxSduLength) {
+                reception.access(frame, frame.getDataZoneCopy());
+            } else {
+                reception.gap = true;
+            }
+        }
+        reception.publish();
+    }
+
+    private void receiveAccess(UslpTransferFrame frame, Assembly state, byte[] zone, Reception reception) {
+        ConstructionRule rule = frame.getConstructionRule();
+        boolean first;
+        boolean last;
+        int length = zone.length;
+        switch (rule) {
+            case ACCESS_START:
+            case ACCESS_CONTINUATION:
+                first = rule == ConstructionRule.ACCESS_START;
+                int pointer = frame.getPointer().orElseThrow();
+                last = pointer != UslpTransferFrame.NO_BOUNDARY;
+                if (last) {
+                    length = pointer + 1;
+                }
+                break;
+            case UNSEGMENTED:
+            case START_SEGMENT:
+            case CONTINUING_SEGMENT:
+            case LAST_SEGMENT:
+                first = rule == ConstructionRule.UNSEGMENTED || rule == ConstructionRule.START_SEGMENT;
+                last = rule == ConstructionRule.UNSEGMENTED || rule == ConstructionRule.LAST_SEGMENT;
+                break;
+            default:
+                state.interrupt(reception);
+                reception.gap = true;
+                return;
+        }
+        if (first) {
+            state.interrupt(reception);
+        }
+        if ((!first && state.access == null) || (frame.getFrameCountLength() == 0 && !last)
+                || length > maxSduLength - (state.access == null ? 0 : state.access.size())) {
+            state.interrupt(reception);
+            reception.gap = true;
+            return;
+        }
+        if (first && last) {
+            reception.access(frame, length == zone.length ? zone : Arrays.copyOf(zone, length));
+        } else {
+            if (first) {
+                state.access = new ByteArrayOutputStream(length);
+                state.firstFrame = frame;
+            }
+            state.access.write(zone, 0, length);
+            if (last) {
+                reception.access(state.firstFrame, state.access.toByteArray());
+                state.clearPacket();
+            }
+        }
     }
 
     private void receiveFixed(UslpTransferFrame frame, int pointer, Assembly state, byte[] zone, Reception reception) {
@@ -218,6 +344,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         private final long receivedCount;
         private final long missingFrames;
         private boolean gap;
+        private Runnable serviceOutput;
         private final List<PacketReception> packets = new ArrayList<>();
 
         private Reception(long expectedCount, long receivedCount, long missingFrames) {
@@ -225,6 +352,10 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             this.receivedCount = receivedCount;
             this.missingFrames = missingFrames;
             this.gap = missingFrames > 0;
+        }
+
+        private void access(UslpTransferFrame firstFrame, byte[] data) {
+            serviceOutput = () -> notifyListeners(o -> o.accessSduExtracted(UslpVirtualChannelReceiver.this, firstFrame, data));
         }
 
         private void publish() {
@@ -239,6 +370,9 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
                 } else {
                     notifyEncapsulationPacketExtracted(packet.firstFrame, packet.data, complete, packet.gaps);
                 }
+            }
+            if (serviceOutput != null) {
+                serviceOutput.run();
             }
         }
     }
@@ -266,6 +400,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         private int mapId = -1;
         private boolean fixed;
         private UslpTransferFrame firstFrame;
+        private ByteArrayOutputStream access;
 
         private int append(UslpTransferFrame frame, byte[] source, int offset, int end) {
             if (used == 0) {
@@ -297,7 +432,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
                         : EncapsulationPacket.getEncapsulationPacketLength(bytes);
                 // Allow fixed-frame idle fill independently of the managed user packet size.
                 boolean idle = version == EncapsulationPacket.VERSION && ((first >>> 2) & 7) == 0;
-                long limit = idle ? Math.max(maxPacketLength, UslpTransferFrame.MAX_FRAME_LENGTH) : maxPacketLength;
+                long limit = idle ? Math.max(maxSduLength, UslpTransferFrame.MAX_FRAME_LENGTH) : maxSduLength;
                 if (declared < headerLength || declared > limit) {
                     throw new IllegalArgumentException("Invalid packet length");
                 }
@@ -354,6 +489,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             used = 0;
             expected = 0;
             firstFrame = null;
+            access = null;
         }
     }
 }

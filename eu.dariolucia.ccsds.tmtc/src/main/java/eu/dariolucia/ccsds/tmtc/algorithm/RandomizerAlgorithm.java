@@ -26,10 +26,9 @@ public class RandomizerAlgorithm {
     }
 
     /**
-     * Definition of the CLTU pseudo random pattern, up to 65536 bytes, which is good enough for TC frames (max 1024),
-     * Proximity-1 (max 2048), USLP (max 65536) and for AOS frames with reasonable size.
+     * One byte-aligned cycle of the CLTU pseudo-random sequence (255 bits repeated eight times).
      */
-    private static final byte[] CLTU_PSEUDO_RANDOM_PATTERN = generateCltuPseudoRandomPattern(65536);
+    private static final byte[] CLTU_PSEUDO_RANDOM_PATTERN = generateCltuPseudoRandomPattern(255);
 
     /**
      * Definition of the TM pseudo random pattern, up to 65536 bytes, which is good enough for TM frames (max 1024),
@@ -95,7 +94,7 @@ public class RandomizerAlgorithm {
      */
     public static void randomizeFrameCltu(byte[] frame) {
         for (int i = 0; i < frame.length; ++i) {
-            frame[i] = (byte) (frame[i] ^ CLTU_PSEUDO_RANDOM_PATTERN[i]);
+            frame[i] = (byte) (frame[i] ^ CLTU_PSEUDO_RANDOM_PATTERN[i % CLTU_PSEUDO_RANDOM_PATTERN.length]);
         }
     }
 

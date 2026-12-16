@@ -17,6 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 
 import java.util.List;
 
@@ -164,6 +165,28 @@ public interface IVirtualChannelReceiverOutput {
      */
     default void gapDetected(AbstractVirtualChannelReceiver<?> vc, long expectedVc, long receivedVc, long missingFrames) {
         gapDetected(vc, narrowGapValue(expectedVc), narrowGapValue(receivedVc), narrowGapValue(missingFrames));
+    }
+
+    /**
+     * Delivers one complete USLP VC or MAP Access SDU.
+     *
+     * @param vc the receiver that extracted the SDU
+     * @param firstFrame the frame with the first SDU octet, including the MAP ID and QoS
+     * @param sdu the extracted SDU without fill
+     */
+    default void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame firstFrame, byte[] sdu) {
+        // None
+    }
+
+    /**
+     * Delivers one USLP MAP Octet Stream chunk. Loss is reported separately through the gap callback.
+     *
+     * @param vc the receiver that extracted the octets
+     * @param frame the frame carrying the octets, including the MAP ID and QoS
+     * @param octets the octets in transmission order
+     */
+    default void octetStreamDataExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame, byte[] octets) {
+        // None
     }
 
     private static int narrowGapValue(long value) {

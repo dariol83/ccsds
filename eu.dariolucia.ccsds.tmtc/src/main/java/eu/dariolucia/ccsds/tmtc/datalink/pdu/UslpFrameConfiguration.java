@@ -21,7 +21,7 @@ import java.util.Objects;
 
 /**
  * Immutable managed wire parameters for a USLP virtual channel on a physical link.
- * Lengths are in octets. This profile covers ordinary frames without SDLS.
+ * Lengths are in octets. This profile covers frames without SDLS.
  */
 public final class UslpFrameConfiguration {
 
@@ -39,6 +39,7 @@ public final class UslpFrameConfiguration {
     private final OcfPolicy ocfPolicy;
     private final int sequenceControlledCountLength;
     private final int expeditedCountLength;
+    private final int truncatedFrameLength;
 
     /**
      * Configures the frame codec for a single VC's managed settings. The caller selects the
@@ -56,7 +57,31 @@ public final class UslpFrameConfiguration {
     public UslpFrameConfiguration(boolean fixedLength, int frameLengthLimit, int insertZoneLength,
                                   boolean fecfPresent, OcfPolicy ocfPolicy,
                                   int sequenceControlledCountLength, int expeditedCountLength) {
+        this(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
+                sequenceControlledCountLength, expeditedCountLength, 0);
+    }
+
+    /**
+     * Configures ordinary frames and optionally enables Annex D truncated frames on the VC.
+     *
+     * @param fixedLength whether ordinary frames have an exact length
+     * @param frameLengthLimit exact or maximum ordinary frame length
+     * @param insertZoneLength managed Insert Zone length
+     * @param fecfPresent whether ordinary frames carry an FECF
+     * @param ocfPolicy managed policy for the OCF in ordinary frames
+     * @param sequenceControlledCountLength sequence-controlled counter width, from 0 to 7
+     * @param expeditedCountLength expedited counter width, from 0 to 7
+     * @param truncatedFrameLength length from 6 to 32, or zero to disable truncated frames
+     */
+    public UslpFrameConfiguration(boolean fixedLength, int frameLengthLimit, int insertZoneLength,
+                                  boolean fecfPresent, OcfPolicy ocfPolicy, int sequenceControlledCountLength,
+                                  int expeditedCountLength, int truncatedFrameLength) {
         this.ocfPolicy = Objects.requireNonNull(ocfPolicy, "ocfPolicy");
+        if (truncatedFrameLength != 0 && (fixedLength || truncatedFrameLength < 6
+                || truncatedFrameLength > 32 || truncatedFrameLength > frameLengthLimit)) {
+            throw new IllegalArgumentException("Invalid USLP truncated frame length");
+        }
+        this.truncatedFrameLength = truncatedFrameLength;
         if (sequenceControlledCountLength < 0 || sequenceControlledCountLength > 7
                 || expeditedCountLength < 0 || expeditedCountLength > 7) {
             throw new IllegalArgumentException("USLP counter length must be between 0 and 7 octets");
@@ -81,6 +106,9 @@ public final class UslpFrameConfiguration {
         this.sequenceControlledCountLength = sequenceControlledCountLength;
         this.expeditedCountLength = expeditedCountLength;
     }
+
+    /** @return the managed Annex D frame length, or zero when disabled */
+    public int getTruncatedFrameLength() { return truncatedFrameLength; }
 
     /** @return whether the frame length is fixed */
     public boolean isFixedLength() { return fixedLength; }
