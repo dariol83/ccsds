@@ -36,7 +36,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class TmSenderVirtualChannelTest {
+class TmVirtualChannelSenderTest {
 
     @Test
     public void testPullModeSpacePacket() {
@@ -80,9 +80,9 @@ class TmSenderVirtualChannelTest {
             }
         };
         // Setup the VCs (0, 1 and 7 for idle frames)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc1 = new TmSenderVirtualChannel(123, 1, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc7 = new TmSenderVirtualChannel(123, 7, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc1 = new TmVirtualChannelSender(123, 1, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc7 = new TmVirtualChannelSender(123, 7, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
 
         assertNotNull(vc0.getOcfSupplier());
         assertNull(vc0.getSecondaryHeaderSupplier());
@@ -218,9 +218,9 @@ class TmSenderVirtualChannelTest {
             }
         };
         // Setup the VCs (0, 1 and 7 for idle frames)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc1 = new TmSenderVirtualChannel(123, 1, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc7 = new TmSenderVirtualChannel(123, 7, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc1 = new TmVirtualChannelSender(123, 1, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc7 = new TmVirtualChannelSender(123, 7, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
         //
         vc0.register(mux);
         vc1.register(mux);
@@ -267,9 +267,9 @@ class TmSenderVirtualChannelTest {
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(sink);
 
         // Setup the VCs (0, 1 and 7 for idle frames)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
-        TmSenderVirtualChannel vc1 = new TmSenderVirtualChannel(123, 1, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
-        TmSenderVirtualChannel vc7 = new TmSenderVirtualChannel(123, 7, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc1 = new TmVirtualChannelSender(123, 1, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc7 = new TmVirtualChannelSender(123, 7, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
         //
         vc0.register(mux);
         vc1.register(mux);
@@ -312,7 +312,7 @@ class TmSenderVirtualChannelTest {
         // Setup the muxer
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(sink);
         // Setup the VCs
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, 1115, mux::getNextCounter, this::ocfSupplier);
         //
         vc0.register(mux);
         //
@@ -345,7 +345,7 @@ class TmSenderVirtualChannelTest {
         // Setup the muxer
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(sink);
         // Setup the VCs (0)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
         //
         vc0.register(mux);
 
@@ -419,9 +419,9 @@ class TmSenderVirtualChannelTest {
             }
         };
         // Setup the VCs (0, 1 and 7 for idle frames)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc1 = new TmSenderVirtualChannel(123, 1, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
-        TmSenderVirtualChannel vc7 = new TmSenderVirtualChannel(123, 7, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc1 = new TmVirtualChannelSender(123, 1, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier, dataProvider);
+        TmVirtualChannelSender vc7 = new TmVirtualChannelSender(123, 7, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier);
 
         assertNotNull(vc0.getOcfSupplier());
         assertNull(vc0.getSecondaryHeaderSupplier());
@@ -514,7 +514,7 @@ class TmSenderVirtualChannelTest {
         // Setup the muxer
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(sink);
         // Setup the VCs (0)
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, 1115, mux::getNextCounter, this::ocfSupplier);
         //
         vc0.register(mux);
 

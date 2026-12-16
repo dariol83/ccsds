@@ -34,7 +34,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.CltuEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.CltuRandomizerEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.builder.SpacePacketBuilder;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -201,7 +201,7 @@ public class TcGenerator {
         // Depending on the selected output type, we need to have a channel encoder that either encodes to CLTU (with or without previous randomisation)
         // or is a pass-through. VC allocated only in case of type equal to cltu or frame.
         ChannelEncoder<TcTransferFrame> channelEncoder = null;
-        TcSenderVirtualChannel vc = null;
+        TcVirtualChannelSender vc = null;
         if(type.equals(TYPE_CLTU) || type.equals(TYPE_FRAME)) {
             channelEncoder = ChannelEncoder.create();
             if (this.useRandomization) {
@@ -215,7 +215,7 @@ public class TcGenerator {
             // Freeze the encoder configuration
             channelEncoder.configure();
             // Create the VC object to generate frames
-            vc = new TcSenderVirtualChannel(this.scId, this.vcId, VirtualChannelAccessMode.PACKET, this.useFecf, this.useSegmentation);
+            vc = new TcVirtualChannelSender(this.scId, this.vcId, VirtualChannelAccessMode.PACKET, this.useFecf, this.useSegmentation);
             // Link
             final ChannelEncoder<TcTransferFrame> finalChannelEncoder = channelEncoder;
             IVirtualChannelSenderOutput<TcTransferFrame> vcOut = (vc1, generatedFrame, bufferedBytes) -> {
@@ -274,7 +274,7 @@ public class TcGenerator {
         // That's it
     }
 
-    private void sendCommand(IPacketEncoder encoder, TcSenderVirtualChannel vc, String packetName, boolean isAd, String mapId, Map<Integer, AtomicInteger> apid2counter) throws EncodingException {
+    private void sendCommand(IPacketEncoder encoder, TcVirtualChannelSender vc, String packetName, boolean isAd, String mapId, Map<Integer, AtomicInteger> apid2counter) throws EncodingException {
         PacketDefinition packetDefinition = null;
         for(PacketDefinition pd : this.definition.getPacketDefinitions()) {
             if(pd.getId().equals(packetName)) {
@@ -306,7 +306,7 @@ public class TcGenerator {
         }
     }
 
-    private void sendUnlock(TcSenderVirtualChannel vc) {
+    private void sendUnlock(TcVirtualChannelSender vc) {
         if(vc == null) {
             System.out.printf("\tFrame/CLTU transfer mode not set, cannot send Unlock\n");
         } else {
@@ -314,7 +314,7 @@ public class TcGenerator {
         }
     }
 
-    private void sendSetVr(TcSenderVirtualChannel vc, String s) {
+    private void sendSetVr(TcVirtualChannelSender vc, String s) {
         if(vc == null) {
             System.out.printf("\tFrame/CLTU transfer mode not set, cannot send Set_V(R)\n");
         } else {

@@ -16,9 +16,9 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -79,12 +79,12 @@ class EncapsulationPacketBoundaryTest {
                 + ", bytes before boundary=" + available;
         layouts.add(() -> assertAll(description, () -> {
             if (aos) {
-                verifyLayout(new AosSenderVirtualChannel(1, 0, VirtualChannelAccessMode.ENCAPSULATION,
+                verifyLayout(new AosVirtualChannelSender(1, 0, VirtualChannelAccessMode.ENCAPSULATION,
                                 false, PACKET_DATA_LENGTH + 8, null),
                         new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         AosTransferFrame.class, packet, available);
             } else {
-                verifyLayout(new TmSenderVirtualChannel(1, 0, VirtualChannelAccessMode.ENCAPSULATION,
+                verifyLayout(new TmVirtualChannelSender(1, 0, VirtualChannelAccessMode.ENCAPSULATION,
                                 false, PACKET_DATA_LENGTH + 6, () -> 0, null),
                         new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         TmTransferFrame.class, packet, available);
@@ -92,7 +92,7 @@ class EncapsulationPacketBoundaryTest {
         }));
     }
 
-    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractSenderVirtualChannel<T> sender,
+    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractVirtualChannelSender<T> sender,
             AbstractTmTcAosVirtualChannelReceiver<T> receiver, Class<T> frameType, EncapsulationPacket packet,
             int available) {
         EncapsulationPacket prefix = dataPacket(PACKET_DATA_LENGTH - available);

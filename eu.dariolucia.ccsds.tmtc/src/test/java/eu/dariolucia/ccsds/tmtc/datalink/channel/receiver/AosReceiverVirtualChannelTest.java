@@ -21,8 +21,8 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
@@ -48,11 +48,11 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0SpacePacketSegmentedBigPacket() {
 
-        AosSenderVirtualChannel senderVc = new AosSenderVirtualChannel(111, 0, VirtualChannelAccessMode.PACKET, false, 892, null);
+        AosVirtualChannelSender senderVc = new AosVirtualChannelSender(111, 0, VirtualChannelAccessMode.PACKET, false, 892, null);
         List<AosTransferFrame> aosFrames = new LinkedList<>();
         senderVc.register(new IVirtualChannelSenderOutput() {
             @Override
-            public void transferFrameGenerated(AbstractSenderVirtualChannel vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
+            public void transferFrameGenerated(AbstractVirtualChannelSender vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
                 aosFrames.add((AosTransferFrame) generatedFrame);
             }
         });

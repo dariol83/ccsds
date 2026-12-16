@@ -35,14 +35,17 @@ import java.util.Objects;
 /**
  * Builds USLP VC Packet and MAP Packet frames for one VC. Use one sender for all
  * MAPs of that VC so they share the two service-class counters. Callers must
- * transmit the resulting frames in order and serialize access to this sender.
+ * serialize access to this sender. Each completed batch is published in order to
+ * registered {@link IVirtualChannelSenderOutput} listeners and also returned by
+ * the explicit VC and MAP batch methods.
  */
-public final class UslpPacketSender {
+public final class UslpPacketSender extends AbstractVirtualChannelSender<UslpTransferFrame> {
 
     private final UslpFrameConfiguration configuration;
-    private final int spacecraftId;
     private final boolean destination;
-    private final int virtualChannelId;
+    private final byte[] defaultInsertZone;
+    private final byte[] defaultOcf;
+    private final int defaultDataZoneCapacity;
     private final long[] nextCount = new long[2];
 
     /**
@@ -53,13 +56,51 @@ public final class UslpPacketSender {
      */
     public UslpPacketSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
                             int virtualChannelId) {
-        this.configuration = Objects.requireNonNull(configuration, "configuration");
+        this(configuration, spacecraftId, destination, virtualChannelId, new byte[0], null);
+    }
+
+    /**
+     * Configures the frame fields for the default, sequence-controlled VC packet dispatch.
+     * Explicit VC and MAP batches can supply their own fields.
+     *
+     * @param configuration managed frame parameters
+     * @param spacecraftId unsigned spacecraft ID
+     * @param destination whether the spacecraft is the destination
+     * @param virtualChannelId user-data VC ID, between 0 and 62
+     * @param defaultInsertZone Insert Zone contents for default dispatch, empty when absent
+     * @param defaultOcf OCF contents for default dispatch, null when absent
+     */
+    public UslpPacketSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
+                            int virtualChannelId, byte[] defaultInsertZone, byte[] defaultOcf) {
+        super(spacecraftId, virtualChannelId, Objects.requireNonNull(configuration, "configuration").isFecfPresent());
+        this.configuration = configuration;
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62) {
             throw new IllegalArgumentException("Invalid USLP packet channel address");
         }
-        this.spacecraftId = spacecraftId;
         this.destination = destination;
-        this.virtualChannelId = virtualChannelId;
+        this.defaultInsertZone = defaultInsertZone.clone();
+        this.defaultOcf = defaultOcf == null ? null : defaultOcf.clone();
+        this.defaultDataZoneCapacity = new UslpTransferFrameBuilder(configuration)
+                .setOcf(this.defaultOcf).getFreeUserDataLength();
+    }
+
+    /**
+     * Dispatches a sequence-controlled batch on MAP ID zero via the shared frame output.
+     * Supply the managed Insert Zone and OCF fields at construction when required by the profile.
+     *
+     * @param packets packets in transmission order
+     * @return the default data-zone capacity after the batch has been released
+     */
+    @Override
+    public int dispatch(Collection<IPacket> packets) {
+        sendVcPackets(packets, false, defaultInsertZone, defaultOcf);
+        return defaultDataZoneCapacity;
+    }
+
+    /** @return data-zone capacity for the default sequence-controlled frame */
+    @Override
+    public int getMaxUserDataLength() {
+        return defaultDataZoneCapacity;
     }
 
     /**
@@ -96,7 +137,7 @@ public final class UslpPacketSender {
         int width = configuration.getFrameCountLength(expedited);
         long mask = (1L << (8 * width)) - 1;
         UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(configuration)
-                .setAddress(spacecraftId, destination, virtualChannelId, mapId)
+                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
                 .setSequence(expedited, false, width == 0 ? -1 : nextCount[qos])
                 .setInsertZone(insertZone)
                 .setOcf(ocf);
@@ -158,6 +199,10 @@ public final class UslpPacketSender {
             append(frames, builder, expedited, qos, width, mask, ConstructionRule.PACKETS, finalPointer, zone);
         }
         nextCount[qos] = (nextCount[qos] + frames.size()) & mask;
+        // A batch is fully encoded before publication and leaves no pending frame.
+        for (UslpTransferFrame frame : frames) {
+            notifyTransferFrameGenerated(frame, 0);
+        }
         return frames;
     }
 

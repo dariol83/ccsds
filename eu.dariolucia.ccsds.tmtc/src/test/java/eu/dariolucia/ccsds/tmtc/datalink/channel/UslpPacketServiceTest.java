@@ -25,7 +25,11 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceive
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.PacketGap;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelSpacePacketDemuxMapper;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpPacketSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function.VirtualChannelSenderSpacePacketFlatMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.builder.EncapsulationPacketBuilder;
@@ -37,8 +41,11 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration.OcfPolicy.FORBIDDEN;
+import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration.OcfPolicy.REQUIRED;
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -367,6 +374,70 @@ class UslpPacketServiceTest {
             this.gaps = gaps;
             this.encapsulation = encapsulation;
         }
+    }
+
+    @Test
+    void genericSenderAndReceiverMappersCarryUslpPackets() {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 23, 2, true, REQUIRED, 1, 1);
+        byte[] insertZone = {1, 2};
+        byte[] ocf = {3, 4, 5, 6};
+        AbstractVirtualChannelSender<UslpTransferFrame> sender =
+                new UslpPacketSender(profile, 0x8123, false, 5, insertZone, ocf);
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        VirtualChannelSpacePacketDemuxMapper<UslpTransferFrame> receiveMapper = new VirtualChannelSpacePacketDemuxMapper<>();
+        receiveMapper.register(receiver);
+        VirtualChannelSenderSpacePacketFlatMapper<UslpTransferFrame> sendMapper =
+                new VirtualChannelSenderSpacePacketFlatMapper<>(sender);
+        List<UslpTransferFrame> notified = new ArrayList<>();
+        IVirtualChannelSenderOutput<UslpTransferFrame> output = (vc, frame, bufferedBytes) -> {
+            assertSame(sender, vc);
+            assertEquals(0, bufferedBytes);
+            notified.add(frame);
+        };
+        sender.register(output);
+        SpacePacket mappedPacket = packet(1, 5);
+        // Keep the mapper's stream open while sending unrelated frames through the registered sender.
+        try (Stream<UslpTransferFrame> mapped = sendMapper.apply(mappedPacket)) {
+            int mappedFrameCount = notified.size();
+            int capacity = sender.dispatch(packet(2, 1));
+            assertEquals(sender.getMaxUserDataLength(), capacity);
+            assertTrue(notified.size() > mappedFrameCount);
+            List<UslpTransferFrame> mappedFrames = mapped.collect(Collectors.toList());
+            assertEquals(notified.subList(0, mappedFrameCount), mappedFrames);
+            assertEquals(3, mappedFrames.size());
+            List<SpacePacket> received = mappedFrames.stream().flatMap(frame -> {
+                assertArrayEquals(insertZone, frame.getInsertZoneCopy());
+                assertArrayEquals(ocf, frame.getOcfCopy());
+                return receiveMapper.apply(frame).stream();
+            }).collect(Collectors.toList());
+            assertEquals(List.of(mappedPacket), received);
+        }
+        assertEquals(notified.size(), sender.getNbOfEmittedFrames());
+
+        int frameCount = notified.size();
+        sender.deregister(output);
+        sendMapper.dispose();
+        sender.dispatch(packet(3, 1));
+        assertEquals(frameCount, notified.size());
+        assertTrue(sender.getNbOfEmittedFrames() > frameCount);
+    }
+
+    @Test
+    void explicitMapBatchEmitsReturnedFramesOnlyAfterSuccessfulEncoding() {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 20, 0, false, FORBIDDEN, 0, 0);
+        UslpPacketSender sender = sender(profile);
+        List<UslpTransferFrame> notified = new ArrayList<>();
+        sender.register((vc, frame, bufferedBytes) -> notified.add(frame));
+        SpacePacket good = packet(1, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> sender.sendMapPackets(3, List.of(good, good, packet(2, 5)), true, EMPTY, null));
+        assertTrue(notified.isEmpty());
+        assertEquals(0, sender.getNbOfEmittedFrames());
+
+        List<UslpTransferFrame> emitted = sender.sendMapPackets(3, List.of(good, good), true, EMPTY, null);
+        assertEquals(2, emitted.size());
+        assertEquals(emitted, notified);
+        assertTrue(emitted.stream().allMatch(frame -> frame.getMapId() == 3 && frame.isExpedited()));
     }
 
     private static UslpPacketSender sender(UslpFrameConfiguration profile) {

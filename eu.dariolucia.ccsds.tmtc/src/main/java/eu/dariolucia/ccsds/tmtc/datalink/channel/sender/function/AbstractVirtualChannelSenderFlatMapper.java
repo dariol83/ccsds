@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -43,14 +43,13 @@ import java.util.stream.Stream;
  */
 public abstract class AbstractVirtualChannelSenderFlatMapper<T extends AbstractTransferFrame, K> implements Function<K, Stream<T>>, IVirtualChannelSenderOutput<T> {
 
-    protected final AbstractSenderVirtualChannel<T> sender;
+    protected final AbstractVirtualChannelSender<T> sender;
     private volatile boolean disposed = false;
-    protected AtomicReference<List<T>> data;
+    protected final AtomicReference<List<T>> data = new AtomicReference<>();
 
-    public AbstractVirtualChannelSenderFlatMapper(AbstractSenderVirtualChannel<T> sender) {
+    public AbstractVirtualChannelSenderFlatMapper(AbstractVirtualChannelSender<T> sender) {
         this.sender = sender;
         this.sender.register(this);
-        this.data = new AtomicReference<>();
     }
 
     public int getVirtualChannelId() {
@@ -67,14 +66,22 @@ public abstract class AbstractVirtualChannelSenderFlatMapper<T extends AbstractT
         if (this.disposed) {
             throw new IllegalStateException("Virtual channel mapper disposed");
         }
-        this.data.set(new LinkedList<>());
-        doDispatch(sp);
-        return data.get().stream();
+        List<T> frames = new LinkedList<>();
+        this.data.set(frames);
+        try {
+            doDispatch(sp);
+            return frames.stream();
+        } finally {
+            this.data.set(null);
+        }
     }
 
     @Override
-    public void transferFrameGenerated(AbstractSenderVirtualChannel<T> vc, T generatedFrame, int bufferedBytes) {
-        this.data.get().add(generatedFrame);
+    public void transferFrameGenerated(AbstractVirtualChannelSender<T> vc, T generatedFrame, int bufferedBytes) {
+        List<T> frames = this.data.get();
+        if (frames != null) {
+            frames.add(generatedFrame);
+        }
     }
 
     protected abstract void doDispatch(K data);

@@ -31,7 +31,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.ReedSolomonEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmRandomizerEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.mux.TmMasterChannelMuxer;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
@@ -224,10 +224,10 @@ public class TmGenerator {
         // Create a standard TM muxer with a consumer using the method that forwards the frame after encoding
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(o -> forwardFrame(channelEncoder.apply(o)));
         // Create the specified VC IDs
-        Map<Integer, TmSenderVirtualChannel> vc2sender = new HashMap<>();
+        Map<Integer, TmVirtualChannelSender> vc2sender = new HashMap<>();
         for(int i : vcIds) {
             // Create the VC, use the muxer as master channel frame count supplier
-            TmSenderVirtualChannel vc = new TmSenderVirtualChannel(this.scId, i, VirtualChannelAccessMode.PACKET, this.useFecf, this.frameLength, mux::getNextCounter, this.useClcw ? this::ocfSupplier : null);
+            TmVirtualChannelSender vc = new TmVirtualChannelSender(this.scId, i, VirtualChannelAccessMode.PACKET, this.useFecf, this.frameLength, mux::getNextCounter, this.useClcw ? this::ocfSupplier : null);
             // Register the muxer
             vc.register(mux);
             vc2sender.put(i, vc);

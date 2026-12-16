@@ -33,9 +33,9 @@ import java.util.function.Supplier;
 /**
  * This class allows to send TM frames built from space packets or using the VCA mode. It can work in pull and push mode.
  *
- * For additional details, refers to the parent {@link AbstractSenderVirtualChannel} documentation.
+ * For additional details, refers to the parent {@link AbstractTmTcAosVirtualChannelSender} documentation.
  */
-public class TmSenderVirtualChannel extends AbstractSenderVirtualChannel<TmTransferFrame> {
+public class TmVirtualChannelSender extends AbstractTmTcAosVirtualChannelSender<TmTransferFrame> {
 
     private final IntFunction<AbstractOcf> ocfSupplier;
 
@@ -53,19 +53,19 @@ public class TmSenderVirtualChannel extends AbstractSenderVirtualChannel<TmTrans
     private final int secHeaderLength;
     private final int secTrailerLength;
 
-    public TmSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier) {
+    public TmVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier) {
         this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, masterChannelFrameCounterSupplier, ocfSupplier, 0, null);
     }
 
-    public TmSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, int secondaryHeaderLength, IntFunction<byte[]> secondaryHeaderSupplier) {
+    public TmVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, int secondaryHeaderLength, IntFunction<byte[]> secondaryHeaderSupplier) {
         this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, masterChannelFrameCounterSupplier, ocfSupplier, secondaryHeaderLength, secondaryHeaderSupplier, null, 0, 0, null, null);
     }
 
-    public TmSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, IVirtualChannelDataProvider dataProvider) {
+    public TmVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, IVirtualChannelDataProvider dataProvider) {
         this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, masterChannelFrameCounterSupplier, ocfSupplier, 0, null, dataProvider, 0, 0, null, null);
     }
 
-    public TmSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, int secondaryHeaderLength, IntFunction<byte[]> secondaryHeaderSupplier, IVirtualChannelDataProvider dataProvider,
+    public TmVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntSupplier masterChannelFrameCounterSupplier, IntFunction<AbstractOcf> ocfSupplier, int secondaryHeaderLength, IntFunction<byte[]> secondaryHeaderSupplier, IVirtualChannelDataProvider dataProvider,
                                   int secHeaderLength, int secTrailerLength, Supplier<byte[]> secHeaderSupplier, Supplier<byte[]> secTrailerSupplier) {
         super(spacecraftId, virtualChannelId, mode, fecfPresent, dataProvider);
         this.frameLength = frameLength;

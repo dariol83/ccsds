@@ -16,7 +16,6 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -31,7 +30,7 @@ import java.util.List;
  */
 public class VirtualChannelReceiverSpacePacketMapper<T extends AbstractTransferFrame> extends AbstractVirtualChannelReceiverMapper<T, List<SpacePacket>> {
 
-    public VirtualChannelReceiverSpacePacketMapper(AbstractTmTcAosVirtualChannelReceiver<T> virtualChannel) {
+    public VirtualChannelReceiverSpacePacketMapper(AbstractVirtualChannelReceiver<T> virtualChannel) {
         super(virtualChannel);
     }
 
@@ -42,7 +41,10 @@ public class VirtualChannelReceiverSpacePacketMapper<T extends AbstractTransferF
 
     @Override
     public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
-        this.data.get().add(new SpacePacket(packet, qualityIndicator));
+        List<SpacePacket> packets = this.data.get();
+        if (packets != null) {
+            packets.add(new SpacePacket(packet, qualityIndicator));
+        }
     }
 
 }

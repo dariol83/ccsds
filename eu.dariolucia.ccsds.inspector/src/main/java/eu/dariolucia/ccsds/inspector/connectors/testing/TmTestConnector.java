@@ -21,10 +21,11 @@ import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
 import eu.dariolucia.ccsds.inspector.api.SeverityEnum;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractTmTcAosVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
 import eu.dariolucia.ccsds.tmtc.ocf.pdu.AbstractOcf;
@@ -42,7 +43,7 @@ public class TmTestConnector extends AbstractConnector implements IVirtualChanne
     private volatile Thread generator;
 
     private final Map<Integer, AtomicInteger> apid2counter = new HashMap<>();
-    private final Map<Integer, AbstractSenderVirtualChannel<?>> vcid2sender = new HashMap<>();
+    private final Map<Integer, AbstractTmTcAosVirtualChannelSender<?>> vcid2sender = new HashMap<>();
     private final AtomicLong masterChannelSeq = new AtomicLong(0);
     private final int msecBetweenPackets;
     private final int bitrate;
@@ -120,11 +121,11 @@ public class TmTestConnector extends AbstractConnector implements IVirtualChanne
         boolean fecfPresent = (Boolean) getConfiguration().getProperty(TmTestConnectorFactory.FECF_PRESENT_ID).getValue();
         boolean ocfPresent = (Boolean) getConfiguration().getProperty(TmTestConnectorFactory.CLCW_PRESENT_ID).getValue();
         int frameLength = getConfiguration().getIntProperty(TmTestConnectorFactory.LENGTH_ID);
-        AbstractSenderVirtualChannel vc;
+        AbstractTmTcAosVirtualChannelSender vc;
         if(tfs == TmFrameSelection.TM) {
-            vc = new TmSenderVirtualChannel(scid, i, VirtualChannelAccessMode.PACKET, fecfPresent, frameLength, this::masterChannelSource, ocfPresent ? this::ocfSource : null);
+            vc = new TmVirtualChannelSender(scid, i, VirtualChannelAccessMode.PACKET, fecfPresent, frameLength, this::masterChannelSource, ocfPresent ? this::ocfSource : null);
         } else {
-            vc = new AosSenderVirtualChannel(scid, i, VirtualChannelAccessMode.PACKET, fecfPresent, frameLength, ocfPresent ? this::ocfSource : null);
+            vc = new AosVirtualChannelSender(scid, i, VirtualChannelAccessMode.PACKET, fecfPresent, frameLength, ocfPresent ? this::ocfSource : null);
         }
         vc.register(this);
         this.vcid2sender.put(i, vc);
@@ -148,7 +149,7 @@ public class TmTestConnector extends AbstractConnector implements IVirtualChanne
     }
 
     private void generateIdle(int vcid) {
-        AbstractSenderVirtualChannel<?> vc = this.vcid2sender.get(vcid);
+        AbstractTmTcAosVirtualChannelSender<?> vc = this.vcid2sender.get(vcid);
         int remaining = vc.getRemainingFreeSpace();
         if(remaining >= 6) {
             SpacePacketBuilder spp = SpacePacketBuilder.create()
@@ -169,7 +170,7 @@ public class TmTestConnector extends AbstractConnector implements IVirtualChanne
     }
 
     private boolean generateSpacePacket(int vcId, int apid) {
-        AbstractSenderVirtualChannel<?> vc = this.vcid2sender.get(vcId);
+        AbstractTmTcAosVirtualChannelSender<?> vc = this.vcid2sender.get(vcId);
         SpacePacket sp = buildSpacePacket(apid, 450);
         long emittedFrames = vc.getNbOfEmittedFrames();
         vc.dispatch(sp);
@@ -226,7 +227,7 @@ public class TmTestConnector extends AbstractConnector implements IVirtualChanne
     }
 
     @Override
-    public void transferFrameGenerated(AbstractSenderVirtualChannel vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
+    public void transferFrameGenerated(AbstractVirtualChannelSender vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
         if(generatedFrame != null) {
             notifyData(generatedFrame);
         }

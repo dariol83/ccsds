@@ -10,6 +10,16 @@ The eu.dariolucia.ccsds.tmtc.datalink package contains:
 - Java object to receive TM frames, TC frames and AOS frames, extracting user data bytes or reconstructing space packets as per allocated virtual channel;
 - A set of utility classes to exploit the Java Stream approach and the Java 9 Reactive Stream paradigm introduced in Java 9.
 
+### Common virtual-channel sender
+
+`AbstractVirtualChannelSender<F>` provides the shared packet dispatch and
+`IVirtualChannelSenderOutput<F>` registration API. `TmVirtualChannelSender`,
+`TcVirtualChannelSender`, and `AosVirtualChannelSender` extend
+`AbstractTmTcAosVirtualChannelSender`, which provides their frame buffering,
+pull mode, and protocol-specific access methods. The Space Packet flat mapper
+can also dispatch through `UslpPacketSender`. Bitstream and raw-data sender
+mappers take the TM/TC/AOS-specific sender type.
+
 ### USLP frame codec
 
 `UslpTransferFrame` and `UslpTransferFrameBuilder` parse and build ordinary fixed- and
@@ -46,7 +56,12 @@ and channel acquisition are separate layers.
 
 Use one `UslpPacketSender` per VC to share frame counters across its MAPs.
 `sendVcPackets` uses MAP ID zero. `sendMapPackets` takes the configured MAP ID.
-A send call releases an entire batch in transmission order. Fixed frames pack
+A send call publishes an entire batch to registered frame listeners in
+transmission order and returns those same frames. Shared `dispatch` uses the
+sequence-controlled VC Packet service on MAP ID zero. Use the constructor
+overload with default Insert Zone and OCF bytes when that dispatch path requires
+them. USLP batches leave no pending frame and report zero buffered bytes.
+Fixed frames pack
 Space and Encapsulation Packets across frame boundaries and fill the final
 unused space with an Encapsulation Idle Packet. Variable frames carry one
 complete packet or one segment. Supply the Insert Zone and OCF bytes for
@@ -96,7 +111,8 @@ the new signatures.
 TM, TC, AOS, and USLP use the same frame and packet callbacks. The Space Packet
 and Encapsulation Packet callbacks receive the starting frame, packet bytes,
 and quality indicator. `VirtualChannelReceiverDemux` accepts receivers from either
-family when routing a stream from one master channel.
+family when routing a stream from one master channel. The Space Packet
+receiver mapper and demux mapper also accept either receiver family.
 
 `AbstractTmTcAosVirtualChannelReceiver` supplies TM, TC, and AOS sequencing and
 extraction, including gap, user data, and bitstream callbacks where applicable.

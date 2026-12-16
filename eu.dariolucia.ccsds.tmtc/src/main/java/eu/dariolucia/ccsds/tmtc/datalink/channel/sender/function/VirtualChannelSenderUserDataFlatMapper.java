@@ -16,8 +16,10 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractTmTcAosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+
+import java.util.function.Consumer;
 
 /**
  * Flat mapper used to convert user data as byte[].
@@ -26,12 +28,15 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
  */
 public class VirtualChannelSenderUserDataFlatMapper<T extends AbstractTransferFrame> extends AbstractVirtualChannelSenderFlatMapper<T, byte[]> {
 
-    public VirtualChannelSenderUserDataFlatMapper(AbstractSenderVirtualChannel<T> sender) {
+    private final Consumer<byte[]> dispatch;
+
+    public VirtualChannelSenderUserDataFlatMapper(AbstractTmTcAosVirtualChannelSender<T> sender) {
         super(sender);
+        this.dispatch = sender::dispatch;
     }
 
     @Override
     protected void doDispatch(byte[] data) {
-        super.sender.dispatch(data);
+        dispatch.accept(data);
     }
 }

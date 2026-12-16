@@ -30,7 +30,7 @@ import java.util.function.Supplier;
  * TC segment, VCA), and with or without security information. In case of COP-1 utilisation, it can generate and emit
  * the Unlock and SetVR BC-frames.
  */
-public class TcSenderVirtualChannel extends AbstractSenderVirtualChannel<TcTransferFrame> {
+public class TcVirtualChannelSender extends AbstractTmTcAosVirtualChannelSender<TcTransferFrame> {
 
     private final boolean segmented;
     private final Supplier<byte[]> secHeaderSupplier;
@@ -62,7 +62,7 @@ public class TcSenderVirtualChannel extends AbstractSenderVirtualChannel<TcTrans
      * @param secHeaderSupplier if provided, a security header will be retrieved from the supplier and put in the frame
      * @param secTrailerSupplier if provided, a security trailer will be retrieved from the supplier and put in the frame
      */
-    public TcSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, boolean segmented,
+    public TcVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, boolean segmented,
                                   int secHeaderLength, int secTrailerLength, Supplier<byte[]> secHeaderSupplier, Supplier<byte[]> secTrailerSupplier) {
         super(spacecraftId, virtualChannelId, mode, fecfPresent);
         this.segmented = segmented;
@@ -92,7 +92,7 @@ public class TcSenderVirtualChannel extends AbstractSenderVirtualChannel<TcTrans
      * @param fecfPresent true FECF is present, otherwise false
      * @param segmented true if segment headers are generated, false if no segment headers are generated
      */
-    public TcSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, boolean segmented) {
+    public TcVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, boolean segmented) {
         this(spacecraftId, virtualChannelId, mode, fecfPresent, segmented, 0, 0, null, null);
     }
 

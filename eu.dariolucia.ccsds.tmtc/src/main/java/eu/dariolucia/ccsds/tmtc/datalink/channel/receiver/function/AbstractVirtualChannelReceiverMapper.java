@@ -16,7 +16,6 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
@@ -38,14 +37,13 @@ import java.util.function.Function;
  */
 public abstract class AbstractVirtualChannelReceiverMapper<T extends AbstractTransferFrame, K> implements Function<T, K>, IVirtualChannelReceiverOutput {
 
-    private final AbstractTmTcAosVirtualChannelReceiver<T> virtualChannel;
+    private final AbstractVirtualChannelReceiver<T> virtualChannel;
     private volatile boolean disposed = false;
-    protected AtomicReference<K> data = null;
+    protected final AtomicReference<K> data = new AtomicReference<>();
 
-    public AbstractVirtualChannelReceiverMapper(AbstractTmTcAosVirtualChannelReceiver<T> virtualChannel) {
+    public AbstractVirtualChannelReceiverMapper(AbstractVirtualChannelReceiver<T> virtualChannel) {
         this.virtualChannel = virtualChannel;
         this.virtualChannel.register(this);
-        this.data = new AtomicReference<>();
     }
 
     public int getVirtualChannelId() {
@@ -58,8 +56,12 @@ public abstract class AbstractVirtualChannelReceiverMapper<T extends AbstractTra
             throw new IllegalStateException("Virtual channel mapper disposed");
         }
         this.data.set(createEmptyData());
-        this.virtualChannel.processFrame(t);
-        return data.get();
+        try {
+            this.virtualChannel.processFrame(t);
+            return data.get();
+        } finally {
+            this.data.set(null);
+        }
     }
 
     protected abstract K createEmptyData();

@@ -18,7 +18,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.mux;
 
 import eu.dariolucia.ccsds.tmtc.datalink.builder.TmTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
 import eu.dariolucia.ccsds.tmtc.ocf.pdu.AbstractOcf;
@@ -41,18 +41,18 @@ class TmMasterChannelMuxerTest {
         // Setup the muxer
         TmMasterChannelMuxer mux = new TmMasterChannelMuxer(sink);
         // Setup 3 VCs
-        TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
-        TmSenderVirtualChannel vc1 = new TmSenderVirtualChannel(123, 1, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
-        TmSenderVirtualChannel vc4 = new TmSenderVirtualChannel(123, 4, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc0 = new TmVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc1 = new TmVirtualChannelSender(123, 1, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
+        TmVirtualChannelSender vc4 = new TmVirtualChannelSender(123, 4, VirtualChannelAccessMode.PACKET, false, 1115, mux::getNextCounter, this::ocfSupplier);
         // Link the muxer with the 3 VCs
         vc0.register(mux);
         vc1.register(mux);
         vc4.register(mux);
         // Create a generation function for each VC
-        TmSenderVirtualChannel[] vcs = new TmSenderVirtualChannel[] { vc0, vc1, vc4 };
+        TmVirtualChannelSender[] vcs = new TmVirtualChannelSender[] { vc0, vc1, vc4 };
         Thread[] generators = new Thread[vcs.length];
         for(int i = 0; i < generators.length; ++i) {
-            final TmSenderVirtualChannel vc = vcs[i];
+            final TmVirtualChannelSender vc = vcs[i];
             generators[i] = new Thread(() -> generate(vc));
             generators[i].start();
         }
@@ -75,7 +75,7 @@ class TmMasterChannelMuxerTest {
         mux.setMasterChannelCounter(0);
     }
 
-    private void generate(TmSenderVirtualChannel vc) {
+    private void generate(TmVirtualChannelSender vc) {
         SpacePacketBuilder spp = SpacePacketBuilder.create()
                 .setApid(200 + vc.getVirtualChannelId())
                 .setQualityIndicator(true)

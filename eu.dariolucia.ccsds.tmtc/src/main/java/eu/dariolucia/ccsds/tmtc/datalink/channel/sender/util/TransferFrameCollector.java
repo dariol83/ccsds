@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 
@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * This class is a collector of frames that can be registered to an {@link AbstractSenderVirtualChannel} object.
+ * This class is a collector of frames that can be registered to an {@link AbstractVirtualChannelSender} object.
  * An optional filter can be provided.
  *
  * When a retrieve operation is invoked, the retrieved object are cleared from the underlying buffer.
@@ -58,7 +58,7 @@ public class TransferFrameCollector<T extends AbstractTransferFrame> implements 
     }
 
     @Override
-    public synchronized void transferFrameGenerated(AbstractSenderVirtualChannel<T> vc, T generatedFrame, int bufferedBytes) {
+    public synchronized void transferFrameGenerated(AbstractVirtualChannelSender<T> vc, T generatedFrame, int bufferedBytes) {
         if(filter == null || filter.test(generatedFrame)) {
             list.add(generatedFrame);
         }

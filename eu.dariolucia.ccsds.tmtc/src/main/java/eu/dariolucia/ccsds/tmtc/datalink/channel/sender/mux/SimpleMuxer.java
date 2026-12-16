@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.mux;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 
@@ -70,7 +70,7 @@ public class SimpleMuxer<T extends AbstractTransferFrame> implements Consumer<T>
 	 * @param bufferedBytes the number of bytes still in the virtual channel buffer
 	 */
 	@Override
-	public void transferFrameGenerated(AbstractSenderVirtualChannel<T> vc, T generatedFrame, int bufferedBytes) {
+	public void transferFrameGenerated(AbstractVirtualChannelSender<T> vc, T generatedFrame, int bufferedBytes) {
 		accept(generatedFrame);
 	}
 }

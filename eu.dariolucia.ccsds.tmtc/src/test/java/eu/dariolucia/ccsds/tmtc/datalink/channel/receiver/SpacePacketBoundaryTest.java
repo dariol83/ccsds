@@ -16,9 +16,9 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -47,12 +47,12 @@ class SpacePacketBoundaryTest {
                             + ", missing middle frame=" + skipFrame;
                     layouts.add(() -> assertAll(description, () -> {
                         if (aos) {
-                            verifyLayout(new AosSenderVirtualChannel(1, 0, VirtualChannelAccessMode.PACKET,
+                            verifyLayout(new AosVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 8, null),
                                     new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
                                     AosTransferFrame.class, available, skipFrame);
                         } else {
-                            verifyLayout(new TmSenderVirtualChannel(1, 0, VirtualChannelAccessMode.PACKET,
+                            verifyLayout(new TmVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 6, () -> 0, null),
                                     new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
                                     TmTransferFrame.class, available, skipFrame);
@@ -64,7 +64,7 @@ class SpacePacketBoundaryTest {
         assertAll("TM/AOS space packet header boundary layouts", layouts);
     }
 
-    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractSenderVirtualChannel<T> sender,
+    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractVirtualChannelSender<T> sender,
             AbstractTmTcAosVirtualChannelReceiver<T> receiver, Class<T> frameType, int available, boolean skipFrame) {
         SpacePacket prefix = packet(PACKET_DATA_LENGTH - available, 1);
         SpacePacket target = packet(16, 2);

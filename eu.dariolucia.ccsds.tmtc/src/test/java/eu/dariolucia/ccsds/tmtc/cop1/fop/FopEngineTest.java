@@ -18,7 +18,7 @@ package eu.dariolucia.ccsds.tmtc.cop1.fop;
 
 import eu.dariolucia.ccsds.tmtc.cop1.fop.util.BcFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util.TransferFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
@@ -48,7 +48,7 @@ class FopEngineTest {
             return true;
         };
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -124,7 +124,7 @@ class FopEngineTest {
             return true;
         };
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -192,7 +192,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -298,7 +298,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -391,7 +391,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -486,7 +486,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -603,7 +603,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -665,7 +665,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -753,7 +753,7 @@ class FopEngineTest {
             return false;
         };
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -812,7 +812,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -935,7 +935,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1093,7 +1093,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1195,7 +1195,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1267,7 +1267,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1339,7 +1339,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1407,7 +1407,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1454,7 +1454,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1565,7 +1565,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1651,7 +1651,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1709,7 +1709,7 @@ class FopEngineTest {
         // Test sink
         Function<TcTransferFrame, Boolean> sink = o -> false;
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1736,7 +1736,7 @@ class FopEngineTest {
         // Test sink
         Function<TcTransferFrame, Boolean> sink = o -> false;
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1784,7 +1784,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1819,7 +1819,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1894,7 +1894,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);
@@ -1965,7 +1965,7 @@ class FopEngineTest {
         // Test sink
         List<TcTransferFrame> sink = new CopyOnWriteArrayList<>();
         // VC
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.AD || o.getFrameType() == TcTransferFrame.FrameType.BD);

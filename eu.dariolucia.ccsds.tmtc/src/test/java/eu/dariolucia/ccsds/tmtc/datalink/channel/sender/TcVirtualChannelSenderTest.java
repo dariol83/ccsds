@@ -33,7 +33,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class TcSenderVirtualChannelTest {
+class TcVirtualChannelSenderTest {
 
     private SpacePacket generateSpacePacket(int apid, int counter) {
         return generateSpacePacket(apid, counter, 400);
@@ -57,7 +57,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -89,7 +89,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -117,7 +117,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -151,7 +151,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -187,7 +187,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -223,7 +223,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -250,7 +250,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -280,7 +280,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -326,7 +326,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -370,7 +370,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -421,7 +421,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -445,7 +445,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -475,7 +475,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -543,7 +543,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -583,7 +583,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -620,7 +620,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.DATA, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.DATA, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -658,7 +658,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, false);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, false);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)
@@ -688,7 +688,7 @@ class TcSenderVirtualChannelTest {
         List<TcTransferFrame> list = new LinkedList<>();
         IVirtualChannelSenderOutput<TcTransferFrame> sink = (vc, generatedFrame, bufferedBytes) -> list.add(generatedFrame);
         // Setup the VC
-        TcSenderVirtualChannel vc0 = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, true);
+        TcVirtualChannelSender vc0 = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.ENCAPSULATION, false, true);
         // Register the sink
         vc0.register(sink);
         // Set channel properties (BD mode)

@@ -17,7 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.cop1.farm;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util.TransferFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
@@ -58,7 +58,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -149,7 +149,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -269,7 +269,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -387,7 +387,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -514,7 +514,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -746,7 +746,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 
@@ -905,7 +905,7 @@ class FarmEngineTest {
                 .build();
         assertEquals(expectedClcw, farm.get());
 
-        TcSenderVirtualChannel vc = new TcSenderVirtualChannel(321, 0 , VirtualChannelAccessMode.DATA, false, false);
+        TcVirtualChannelSender vc = new TcVirtualChannelSender(321, 0 , VirtualChannelAccessMode.DATA, false, false);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>();
         vc.register(collector);
 

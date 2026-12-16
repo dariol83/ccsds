@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.mux;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 
 import java.util.*;
@@ -171,7 +171,7 @@ public class TmMasterChannelMuxer extends SimpleMuxer<TmTransferFrame> {
 	 * @param bufferedBytes the number of bytes still in the virtual channel buffer
 	 */
 	@Override
-	public void transferFrameGenerated(AbstractSenderVirtualChannel<TmTransferFrame> vc, TmTransferFrame generatedFrame, int bufferedBytes) {
+	public void transferFrameGenerated(AbstractVirtualChannelSender<TmTransferFrame> vc, TmTransferFrame generatedFrame, int bufferedBytes) {
 		accept(generatedFrame);
 	}
 }
