@@ -36,7 +36,7 @@ import eu.dariolucia.ccsds.sle.utl.si.ServiceInstanceState;
 import eu.dariolucia.ccsds.sle.utl.si.raf.RafRequestedFrameQualityEnum;
 import eu.dariolucia.ccsds.sle.utl.si.raf.RafServiceInstance;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
@@ -196,7 +196,7 @@ public class SleTmProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
                 @Override
-                public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+                public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                     System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s",
                             receivedFrame.getClass().getSimpleName(),
                             receivedFrame.getSpacecraftId(),
@@ -210,7 +210,7 @@ public class SleTmProcessor {
                 }
 
                 @Override
-                public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+                public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                     SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                     try {
                         // Identify the packet
@@ -252,17 +252,17 @@ public class SleTmProcessor {
                 }
 
                 @Override
-                public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+                public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                     // Not used
                 }
 
                 @Override
-                public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+                public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                     // Not used
                 }
 
                 @Override
-                public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+                public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                     // Not used
                 }
             };

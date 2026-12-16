@@ -32,7 +32,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.CltuRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
 import eu.dariolucia.ccsds.tmtc.coding.reader.SyncMarkerVariableLengthChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
@@ -204,7 +204,7 @@ public class TcProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s\n",
                         receivedFrame.getClass().getSimpleName(),
                         receivedFrame.getSpacecraftId(),
@@ -218,7 +218,7 @@ public class TcProcessor {
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 try {
                     // Identify the packet

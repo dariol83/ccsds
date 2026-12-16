@@ -35,7 +35,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.FixedLengthChannelReader;
 import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
@@ -199,7 +199,7 @@ public class TmProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
                 @Override
-                public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+                public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                     System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s\n",
                             receivedFrame.getClass().getSimpleName(),
                             receivedFrame.getSpacecraftId(),
@@ -213,7 +213,7 @@ public class TmProcessor {
                 }
 
                 @Override
-                public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+                public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                     SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                     try {
                         // Identify the packet

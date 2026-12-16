@@ -59,12 +59,12 @@ class TmReceiverVirtualChannelTest {
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 //
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -73,17 +73,17 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 //
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 //
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 //
             }
         };
@@ -115,12 +115,12 @@ class TmReceiverVirtualChannelTest {
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         vc7.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
 
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -129,17 +129,17 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -175,28 +175,28 @@ class TmReceiverVirtualChannelTest {
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         vc1.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
 
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 assertEquals(456, packet.length);
                 goodPackets.add(packet);
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -221,27 +221,27 @@ class TmReceiverVirtualChannelTest {
         final AtomicInteger frameCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 fail("No space packets expected");
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 assertEquals(1105, data.length);
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 fail("No bit stream expected");
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 fail("No gaps expected");
             }
         };
@@ -288,29 +288,29 @@ class TmReceiverVirtualChannelTest {
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 // Nothing
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 assertEquals(200, sp.getApid());
                 goodPackets.add(packet);
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 // Nothing
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 // Nothing
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 // Nothing
             }
         });
@@ -334,12 +334,12 @@ class TmReceiverVirtualChannelTest {
         AtomicInteger gapDetected = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 // Nothing
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 assertEquals(200, sp.getApid());
                 if(qualityIndicator) {
@@ -350,17 +350,17 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 // Nothing
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 // Nothing
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 gapDetected.addAndGet(missingFrames);
             }
         });
@@ -390,12 +390,12 @@ class TmReceiverVirtualChannelTest {
         AtomicInteger gapDetected = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 // Nothing
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 assertEquals(200, sp.getApid());
                 if(qualityIndicator) {
@@ -406,17 +406,17 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 // Nothing
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 // Nothing
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 gapDetected.addAndGet(missingFrames);
             }
         });
@@ -446,12 +446,12 @@ class TmReceiverVirtualChannelTest {
         AtomicInteger gapDetected = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 // Nothing
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 assertEquals(200, sp.getApid());
                 if(goodPackets.size() == 4) {
@@ -468,17 +468,17 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 // Nothing
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 // Nothing
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 gapDetected.addAndGet(missingFrames);
             }
         });
@@ -508,7 +508,7 @@ class TmReceiverVirtualChannelTest {
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
 
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -517,27 +517,27 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
                 //
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 throw new RuntimeException("Should not be called");
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
                 //
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 //
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
                 //
             }
         };
@@ -629,7 +629,7 @@ class TmReceiverVirtualChannelTest {
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -638,7 +638,7 @@ class TmReceiverVirtualChannelTest {
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 throw new RuntimeException("Should not be called");
             }
         };
@@ -668,7 +668,7 @@ class TmReceiverVirtualChannelTest {
         AtomicInteger badPacketsCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -709,7 +709,7 @@ class TmReceiverVirtualChannelTest {
         AtomicInteger badPacketsCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+            public void encapsulationPacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {

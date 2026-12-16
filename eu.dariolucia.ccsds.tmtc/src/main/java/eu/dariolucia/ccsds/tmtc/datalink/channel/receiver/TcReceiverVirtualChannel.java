@@ -22,7 +22,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 /**
  * Virtual channel for the reception and processing of TC frames.
  */
-public class TcReceiverVirtualChannel extends AbstractReceiverVirtualChannel<TcTransferFrame> {
+public class TcReceiverVirtualChannel extends AbstractTmTcAosVirtualChannelReceiver<TcTransferFrame> {
 
     public TcReceiverVirtualChannel(int virtualChannelId, VirtualChannelAccessMode mode, boolean throwExceptionOnVcViolation) {
         super(virtualChannelId, mode, throwExceptionOnVcViolation);

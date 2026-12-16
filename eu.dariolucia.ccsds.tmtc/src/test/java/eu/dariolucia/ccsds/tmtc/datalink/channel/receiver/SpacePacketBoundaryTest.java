@@ -65,7 +65,7 @@ class SpacePacketBoundaryTest {
     }
 
     private static <T extends AbstractTransferFrame> void verifyLayout(AbstractSenderVirtualChannel<T> sender,
-            AbstractReceiverVirtualChannel<T> receiver, Class<T> frameType, int available, boolean skipFrame) {
+            AbstractTmTcAosVirtualChannelReceiver<T> receiver, Class<T> frameType, int available, boolean skipFrame) {
         SpacePacket prefix = packet(PACKET_DATA_LENGTH - available, 1);
         SpacePacket target = packet(16, 2);
         SpacePacket middle = packet(PACKET_DATA_LENGTH - (target.getLength() - available), 3);
@@ -84,16 +84,21 @@ class SpacePacketBoundaryTest {
                 Arrays.copyOfRange(firstData, PACKET_DATA_LENGTH - available, PACKET_DATA_LENGTH));
 
         List<ExtractedPacket> extracted = new ArrayList<>();
+        List<ExtractedPacket> commonOutput = new ArrayList<>();
+        AbstractVirtualChannelReceiver<T> commonReceiver = receiver;
+        commonReceiver.addPacketListener((firstFrame, packet) -> commonOutput.add(
+                new ExtractedPacket(firstFrame, packet.getPacket(), ((SpacePacket) packet).isQualityIndicator(), List.of())));
+
         List<int[]> frameGaps = new ArrayList<>();
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame,
+            public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame,
                     byte[] data, boolean qualityIndicator, List<PacketGap> gaps) {
                 extracted.add(new ExtractedPacket(firstFrame, data, qualityIndicator, gaps));
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc,
                     int missingFrames) {
                 frameGaps.add(new int[] {expectedVc, receivedVc, missingFrames});
             }
@@ -132,6 +137,12 @@ class SpacePacketBoundaryTest {
                 assertEquals(target.getLength() - available, incomplete.gaps.get(0).getLength());
             }
             assertGoodPacket(extracted.get(extracted.size() - 1), last, frames.get(2));
+        }
+        assertEquals(extracted.size(), commonOutput.size());
+        for (int i = 0; i < extracted.size(); ++i) {
+            assertSame(extracted.get(i).firstFrame, commonOutput.get(i).firstFrame);
+            assertEquals(extracted.get(i).goodQuality, commonOutput.get(i).goodQuality);
+            assertArrayEquals(extracted.get(i).data, commonOutput.get(i).data);
         }
     }
 

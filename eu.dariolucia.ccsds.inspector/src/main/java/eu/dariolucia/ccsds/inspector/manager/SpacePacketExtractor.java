@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 
 public class SpacePacketExtractor {
 
-    private final Map<Integer, AbstractReceiverVirtualChannel<?>> id2vc = new ConcurrentHashMap<>();
+    private final Map<Integer, AbstractTmTcAosVirtualChannelReceiver<?>> id2vc = new ConcurrentHashMap<>();
 
     private final Consumer<SpacePacket> packetSink;
     private final BiConsumer<SeverityEnum, String> messageSink;
@@ -57,9 +57,9 @@ public class SpacePacketExtractor {
         key <<= 16;
         key |= scId;
 
-        AbstractReceiverVirtualChannel channel = id2vc.get(key);
+        AbstractTmTcAosVirtualChannelReceiver channel = id2vc.get(key);
         if (channel == null) {
-            AbstractReceiverVirtualChannel newChannel = buildChannel(atf);
+            AbstractTmTcAosVirtualChannelReceiver newChannel = buildChannel(atf);
             channel = id2vc.putIfAbsent(key, newChannel);
             if (channel == null) {
                 channel = newChannel;
@@ -70,7 +70,7 @@ public class SpacePacketExtractor {
         channel.processFrame(atf);
     }
 
-    private AbstractReceiverVirtualChannel buildChannel(AbstractTransferFrame atf) {
+    private AbstractTmTcAosVirtualChannelReceiver buildChannel(AbstractTransferFrame atf) {
         if (atf instanceof TmTransferFrame) {
             TmTransferFrame ttf = (TmTransferFrame) atf;
             return new TmReceiverVirtualChannel(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, true);
@@ -114,12 +114,12 @@ public class SpacePacketExtractor {
         }
 
         @Override
-        public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+        public void transferFrameReceived(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame receivedFrame) {
             // Ignore
         }
 
         @Override
-        public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+        public void spacePacketExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
             try {
                 SpacePacket spp = new SpacePacket(packet, qualityIndicator);
                 spp.setAnnotationValue(IConnector.ANNOTATION_TIME_KEY, Instant.now());
@@ -132,17 +132,17 @@ public class SpacePacketExtractor {
         }
 
         @Override
-        public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+        public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
             // Ignore
         }
 
         @Override
-        public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+        public void bitstreamExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data, int numBits) {
             // Ignore
         }
 
         @Override
-        public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+        public void gapDetected(AbstractTmTcAosVirtualChannelReceiver vc, int expectedVc, int receivedVc, int missingFrames) {
             messageSink.accept(SeverityEnum.WARNING, "Frame gap detected on S/C ID " + scId
                     + ", virtual channel " + vc.getVirtualChannelId()
                     + ": expected VC count " + expectedVc

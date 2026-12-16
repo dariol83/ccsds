@@ -56,8 +56,9 @@ the batch when required by the frame profile.
 UslpFrameConfiguration profile = new UslpFrameConfiguration(
         true, 256, 0, true, UslpFrameConfiguration.OcfPolicy.FORBIDDEN, 1, 1);
 UslpPacketSender sender = new UslpPacketSender(profile, 0x8123, false, 7);
-UslpPacketReceiver receiver = new UslpPacketReceiver(0x8123, false, 7, 65542,
-        (frame, packet) -> handlePacket(frame.getMapId(), packet), 3);
+AbstractVirtualChannelReceiver<UslpTransferFrame> receiver =
+        new UslpVirtualChannelReceiver(0x8123, false, 7, 65542, 3);
+receiver.addPacketListener((firstFrame, packet) -> handlePacket(firstFrame.getMapId(), packet));
 List<UslpTransferFrame> frames = sender.sendMapPackets(
         3, List.of(spacePacket), false, new byte[0], null);
 frames.forEach(receiver);
@@ -76,6 +77,20 @@ The shared transfer-frame getters `getSpacecraftId()`, `getDataFieldStart()` and
 `getOcfStart()` now return `int`. `getVirtualChannelFrameCount()` returns `long`, with
 USLP returning `-1` when the field is absent. Recompile downstream consumers against
 the new signatures.
+
+### Common virtual-channel receiver
+
+`AbstractVirtualChannelReceiver<F>` accepts decoded frames and publishes packets to
+listeners registered with `addPacketListener`. Each listener receives the frame
+where the packet started and an `IPacket`. `VirtualChannelReceiverDemux` accepts
+receivers from either protocol family when routing a stream from one master channel.
+
+`AbstractTmTcAosVirtualChannelReceiver` supplies the TM, TC, and AOS sequencing and
+extraction logic, including the existing `IVirtualChannelReceiverOutput` callbacks for
+frame gaps, raw packet bytes, user data, and bitstreams. `UslpVirtualChannelReceiver`
+implements USLP continuity and reassembly. Its constructor overload taking a
+`BiConsumer` delivers the completing frame to that callback, while common packet
+listeners receive the starting frame.
 
 ### OCF
 The eu.dariolucia.ccsds.tmtc.ocf package contains:

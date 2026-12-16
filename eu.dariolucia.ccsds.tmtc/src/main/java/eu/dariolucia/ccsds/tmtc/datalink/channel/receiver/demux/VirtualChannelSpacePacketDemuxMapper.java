@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function.VirtualChannelReceiverSpacePacketMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -51,7 +51,7 @@ public class VirtualChannelSpacePacketDemuxMapper<T extends AbstractTransferFram
      * @param channel the virtual channel to register
      * @throws IllegalArgumentException if the virtual channel ID was already registered
      */
-    public void register(AbstractReceiverVirtualChannel<T> channel) {
+    public void register(AbstractTmTcAosVirtualChannelReceiver<T> channel) {
         if(this.vcid2mapper.containsKey(channel.getVirtualChannelId())) {
             throw new IllegalArgumentException("Virtual channel receiver for VCID " + channel.getVirtualChannelId() + " already registered");
         }

@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 
 /**
@@ -26,7 +26,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
  */
 public class VirtualChannelReceiverUserDataMapper<T extends AbstractTransferFrame> extends AbstractVirtualChannelReceiverMapper<T, byte[]> {
 
-    public VirtualChannelReceiverUserDataMapper(AbstractReceiverVirtualChannel<T> virtualChannel) {
+    public VirtualChannelReceiverUserDataMapper(AbstractTmTcAosVirtualChannelReceiver<T> virtualChannel) {
         super(virtualChannel);
     }
 
@@ -36,7 +36,7 @@ public class VirtualChannelReceiverUserDataMapper<T extends AbstractTransferFram
     }
 
     @Override
-    public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+    public void dataExtracted(AbstractTmTcAosVirtualChannelReceiver vc, AbstractTransferFrame frame, byte[] data) {
         this.data.set(data);
     }
 }
