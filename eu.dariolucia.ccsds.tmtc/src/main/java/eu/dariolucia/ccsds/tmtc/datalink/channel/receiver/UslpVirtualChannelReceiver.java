@@ -27,7 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Extracts complete Space and Encapsulation Packets from a USLP VC. The receiver
+ * Extracts Space and Encapsulation Packets from a USLP VC and reports interruptions. The receiver
  * keeps separate continuity and assembly state for each service class. Only
  * one packet per class may be pending, and its continuation must use the same MAP.
  * Instances are intended for serial, in-order frame delivery.
@@ -71,9 +71,11 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     }
 
     /**
-     * Processes one frame. Invalid frames, idle packets and incomplete packets are
-     * discarded. After a gap, extraction resumes at a fixed-frame First Header
-     * Pointer or at a variable-frame start segment or unsegmented block.
+     * Processes one frame. Invalid frames and idle packets are ignored. When an
+     * incomplete packet has a known length, it is emitted with false quality,
+     * a zero-filled unread tail, and a {@link PacketGap} of unknown length.
+     * Extraction resumes at a fixed-frame First Header Pointer or at a
+     * variable-frame start segment or unsegmented block.
      *
      * @param frame decoded USLP frame
      */
@@ -93,123 +95,165 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         notifyTransferFrameReceived(frame);
         ConstructionRule rule = frame.getConstructionRule();
         boolean fixed = rule == ConstructionRule.PACKETS;
-        if (width == 0 || state.width != width || count != ((state.lastCount + 1) & mask)
-                || frame.getMapId() != state.mapId || fixed != state.fixed) {
-            state.clearPacket();
+        long expectedCount = width > 0 && state.width == width && state.lastCount >= 0
+                ? (state.lastCount + 1) & mask : -1;
+        long missingFrames = expectedCount >= 0 ? (count - expectedCount) & mask : -1;
+        Reception reception = new Reception(expectedCount, count, missingFrames);
+        if (width == 0 || expectedCount < 0 || missingFrames > 0 || frame.getMapId() != state.mapId || fixed != state.fixed) {
+            state.interrupt(reception);
         }
         state.width = width;
         state.lastCount = count;
         state.mapId = frame.getMapId();
         state.fixed = fixed;
+
         if (frame.isProtocolControlCommand() || frame.getProtocolIdentifier() != 0 || !acceptedMaps[state.mapId]) {
-            state.clearPacket();
-            return;
-        }
-
-        byte[] zone = frame.getDataZoneCopy();
-        List<PacketReception> packets = new ArrayList<>();
-        if (state.fixed) {
-            receiveFixed(frame, frame.getPointer().orElseThrow(), state, zone, packets);
+            state.interrupt(reception);
         } else {
-            switch (rule) {
-                case UNSEGMENTED:
-                    state.clearPacket();
-                    scan(frame, state, zone, 0, packets);
-                    state.clearPacket();
-                    break;
-                case START_SEGMENT:
-                    state.clearPacket();
-                    if (width > 0) {
-                        continuePacket(frame, state, zone, false, packets);
-                    }
-                    break;
-                case CONTINUING_SEGMENT:
-                case LAST_SEGMENT:
-                    if (state.used != 0) {
-                        continuePacket(frame, state, zone,
-                                rule == ConstructionRule.LAST_SEGMENT, packets);
-                    }
-                    break;
-                default:
-                    state.clearPacket();
-            }
-        }
-        if (width == 0) {
-            state.clearPacket();
-        }
-        for (PacketReception reception : packets) {
-            if (reception.spacePacket) {
-                notifySpacePacketExtracted(reception.firstFrame, reception.packet, true, List.of());
+            byte[] zone = frame.getDataZoneCopy();
+            if (fixed) {
+                receiveFixed(frame, frame.getPointer().orElseThrow(), state, zone, reception);
             } else {
-                notifyEncapsulationPacketExtracted(reception.firstFrame, reception.packet, true, List.of());
+                receiveVariable(frame, state, zone, reception);
+            }
+            if (width == 0) {
+                state.interrupt(reception);
             }
         }
+        reception.publish();
     }
 
-    private void receiveFixed(UslpTransferFrame frame, int pointer, Assembly state, byte[] zone, List<PacketReception> packets) {
-        if (pointer == UslpTransferFrame.NO_BOUNDARY) {
-            if (state.used > 0) {
-                // With no new header, an in-progress packet may continue or end at the zone boundary.
-                appendFixedPrefix(frame, state, zone, zone.length, packets);
+    private void receiveFixed(UslpTransferFrame frame, int pointer, Assembly state, byte[] zone, Reception reception) {
+        if (pointer != 0) {
+            if (state.used == 0) {
+                // A continuation was observed without a usable packet header.
+                reception.gap = true;
+            } else {
+                int end = pointer == UslpTransferFrame.NO_BOUNDARY ? zone.length : pointer;
+                appendFixedPrefix(frame, state, zone, end, reception);
             }
-        } else {
-            if (state.used > 0 && pointer > 0) {
-                appendFixedPrefix(frame, state, zone, pointer, packets);
-            }
+        }
+        if (pointer != UslpTransferFrame.NO_BOUNDARY) {
             // The pointer is authoritative even when the previous packet was missing or malformed.
-            state.clearPacket();
-            scan(frame, state, zone, pointer, packets);
+            state.interrupt(reception);
+            scan(frame, state, zone, pointer, reception);
         }
     }
 
-    private void appendFixedPrefix(UslpTransferFrame frame, Assembly state, byte[] zone, int end, List<PacketReception> packets) {
+    private void receiveVariable(UslpTransferFrame frame, Assembly state, byte[] zone, Reception reception) {
+        switch (frame.getConstructionRule()) {
+            case UNSEGMENTED:
+                state.interrupt(reception);
+                scan(frame, state, zone, 0, reception);
+                state.interrupt(reception);
+                break;
+            case START_SEGMENT:
+                state.interrupt(reception);
+                continuePacket(frame, state, zone, false, reception);
+                break;
+            case CONTINUING_SEGMENT:
+            case LAST_SEGMENT:
+                if (state.used == 0) {
+                    reception.gap = true;
+                } else {
+                    continuePacket(frame, state, zone, frame.getConstructionRule() == ConstructionRule.LAST_SEGMENT,
+                            reception);
+                }
+                break;
+            default:
+                state.interrupt(reception);
+        }
+    }
+
+    private void appendFixedPrefix(UslpTransferFrame frame, Assembly state, byte[] zone, int end, Reception reception) {
+        int trustedLength = state.used;
+        int trustedExpected = state.expected;
         try {
             int consumed = state.append(frame, zone, 0, end);
-            if (state.complete() && consumed == end) {
-                state.finish(packets);
-            } else if (consumed != end) {
-                state.clearPacket();
+            if (consumed != end) {
+                state.interruptAt(reception, trustedLength, trustedExpected);
+            } else if (state.complete()) {
+                state.finish(reception, true);
             }
         } catch (IllegalArgumentException ex) {
-            state.clearPacket();
+            state.interruptAt(reception, trustedLength, trustedExpected);
         }
     }
 
-    private void continuePacket(UslpTransferFrame frame, Assembly state, byte[] zone, boolean last, List<PacketReception> packets) {
+    private void continuePacket(UslpTransferFrame frame, Assembly state, byte[] zone, boolean last, Reception reception) {
+        int trustedLength = state.used;
+        int trustedExpected = state.expected;
         try {
             int consumed = state.append(frame, zone, 0, zone.length);
-            if (consumed != zone.length || last != state.complete()) {
-                state.clearPacket();
+            if (consumed != zone.length || (!last && state.complete())) {
+                state.interruptAt(reception, trustedLength, trustedExpected);
             } else if (last) {
-                state.finish(packets);
+                if (state.complete()) {
+                    state.finish(reception, true);
+                } else {
+                    // The segment ended early, but the bytes before its end are still in order.
+                    state.interrupt(reception);
+                }
             }
         } catch (IllegalArgumentException ex) {
-            state.clearPacket();
+            state.interruptAt(reception, trustedLength, trustedExpected);
         }
     }
 
-    private void scan(UslpTransferFrame frame, Assembly state, byte[] zone, int offset, List<PacketReception> packets) {
+    private void scan(UslpTransferFrame frame, Assembly state, byte[] zone, int offset, Reception reception) {
         try {
             while (offset < zone.length) {
                 offset = state.append(frame, zone, offset, zone.length);
                 if (state.complete()) {
-                    state.finish(packets);
+                    state.finish(reception, true);
                 }
             }
         } catch (IllegalArgumentException ex) {
-            state.clearPacket();
+            state.interrupt(reception);
+        }
+    }
+
+    private final class Reception {
+        private final long expectedCount;
+        private final long receivedCount;
+        private final long missingFrames;
+        private boolean gap;
+        private final List<PacketReception> packets = new ArrayList<>();
+
+        private Reception(long expectedCount, long receivedCount, long missingFrames) {
+            this.expectedCount = expectedCount;
+            this.receivedCount = receivedCount;
+            this.missingFrames = missingFrames;
+            this.gap = missingFrames > 0;
+        }
+
+        private void publish() {
+            if (gap) {
+                notifyListeners(o -> o.gapDetected(UslpVirtualChannelReceiver.this, expectedCount, receivedCount,
+                        missingFrames > 0 ? missingFrames : -1));
+            }
+            for (PacketReception packet : packets) {
+                boolean complete = packet.gaps.isEmpty();
+                if (packet.spacePacket) {
+                    notifySpacePacketExtracted(packet.firstFrame, packet.data, complete, packet.gaps);
+                } else {
+                    notifyEncapsulationPacketExtracted(packet.firstFrame, packet.data, complete, packet.gaps);
+                }
+            }
         }
     }
 
     private static final class PacketReception {
         private final UslpTransferFrame firstFrame;
-        private final byte[] packet;
+        private final byte[] data;
         private final boolean spacePacket;
+        private final List<PacketGap> gaps;
 
-        private PacketReception(UslpTransferFrame firstFrame, byte[] packet, boolean spacePacket) {
+        private PacketReception(UslpTransferFrame firstFrame, byte[] data, boolean spacePacket, List<PacketGap> gaps) {
             this.firstFrame = firstFrame;
-            this.packet = packet;
+            this.data = data;
             this.spacePacket = spacePacket;
+            this.gaps = gaps;
         }
     }
 
@@ -273,13 +317,35 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             return expected != 0 && used == expected;
         }
 
-        private void finish(List<PacketReception> packets) {
-            if ((bytes[0] & 0xE0) == 0) {
-                if ((((bytes[0] & 7) << 8) | (bytes[1] & 0xFF)) != SpacePacket.SP_IDLE_APID_VALUE) {
-                    packets.add(new PacketReception(firstFrame, Arrays.copyOf(bytes, used), true));
+        private void interruptAt(Reception reception, int trustedLength, int trustedExpected) {
+            // A framing contradiction makes the bytes in the current segment unsafe to attach.
+            used = trustedLength;
+            expected = trustedExpected;
+            interrupt(reception);
+        }
+
+        private void interrupt(Reception reception) {
+            if (firstFrame != null) {
+                reception.gap = true;
+                if (expected > 0) {
+                    finish(reception, false);
+                } else {
+                    clearPacket();
                 }
-            } else if (((bytes[0] >>> 2) & 7) != 0) {
-                packets.add(new PacketReception(firstFrame, Arrays.copyOf(bytes, used), false));
+            }
+        }
+
+        private void finish(Reception reception, boolean complete) {
+            boolean spacePacket = (bytes[0] & 0xE0) == 0;
+            boolean idle = spacePacket
+                    ? (((bytes[0] & 7) << 8) | (bytes[1] & 0xFF)) == SpacePacket.SP_IDLE_APID_VALUE
+                    : ((bytes[0] >>> 2) & 7) == 0;
+            if (!idle) {
+                // Preserve the declared packet length for downstream packet decoders.
+                byte[] data = new byte[expected];
+                System.arraycopy(bytes, 0, data, 0, used);
+                List<PacketGap> gaps = complete ? List.of() : List.of(new PacketGap(used, PacketGap.UNKNOWN_LENGTH));
+                reception.packets.add(new PacketReception(firstFrame, data, spacePacket, gaps));
             }
             clearPacket();
         }

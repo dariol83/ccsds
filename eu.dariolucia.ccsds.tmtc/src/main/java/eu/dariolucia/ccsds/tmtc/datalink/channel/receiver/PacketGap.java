@@ -18,9 +18,12 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 /**
  * This class is used to inform implementors of the {@link IVirtualChannelReceiverOutput} interface that the notified
- * packet has a gap due to missing frame, starting from the provided index and of the given length.
+ * packet has a gap starting at the provided index. The gap length can be unknown.
  */
 public class PacketGap {
+    /** Indicates that the extent of the gap could not be determined. */
+    public static final int UNKNOWN_LENGTH = -1;
+
     private final int index;
     private final int length;
 
@@ -28,7 +31,7 @@ public class PacketGap {
      * The constructor of the packet gap.
      *
      * @param index the index of the packet, from which the gap starts
-     * @param length the length of the gap
+     * @param length the length of the gap, or {@link #UNKNOWN_LENGTH}
      */
     public PacketGap(int index, int length) {
         this.index = index;
@@ -45,7 +48,7 @@ public class PacketGap {
 
     /**
      * This method returns the length of the gap
-     * @return the length of the gap
+     * @return the length of the gap, or {@link #UNKNOWN_LENGTH}
      */
     public int getLength() {
         return length;

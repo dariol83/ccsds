@@ -72,8 +72,13 @@ frames.forEach(receiver);
 
 For a live link, feed the receiver with complete decoded frames in link order.
 It accepts variable frames with multiple complete packets, filters idle packets,
-and discards an incomplete packet after a frame count gap. Fixed-frame recovery
-uses the next First Header Pointer. Variable-frame recovery uses the next start
+and reports interruptions via `gapDetected`. The overload with `long` counters
+retains the full USLP counter range and uses `-1` for an unknown count. When
+the interrupted packet's declared length is known, the packet callback reports
+false quality, the received prefix, and a zero-filled tail. Its `PacketGap`
+starts at the end of the received prefix and uses `-1` for the unknown gap
+length. If the header is too short to determine the length, only the gap is
+reported. Fixed-frame recovery uses the next First Header Pointer. Variable-frame recovery uses the next start
 segment or unsegmented block. Expedited and sequence-controlled continuity are
 tracked independently. Configure a nonzero counter width for packets that span
 frames. Without a counter, the service carries complete packets within one frame.
@@ -96,7 +101,7 @@ family when routing a stream from one master channel.
 `AbstractTmTcAosVirtualChannelReceiver` supplies TM, TC, and AOS sequencing and
 extraction, including gap, user data, and bitstream callbacks where applicable.
 `UslpVirtualChannelReceiver` implements USLP continuity and reassembly and
-publishes complete packets through the shared output interface.
+publishes complete and recoverable incomplete packets through the shared output interface.
 
 ### OCF
 The eu.dariolucia.ccsds.tmtc.ocf package contains:

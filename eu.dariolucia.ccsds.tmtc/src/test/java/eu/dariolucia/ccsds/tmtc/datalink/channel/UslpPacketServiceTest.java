@@ -22,6 +22,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.PacketGap;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpPacketSender;
@@ -75,11 +76,17 @@ class UslpPacketServiceTest {
         List<UslpTransferFrame> frames = sender(FIXED).sendVcPackets(List.of(lost, recovered), false, EMPTY, null);
         assertEquals(UslpTransferFrame.NO_BOUNDARY, frames.get(1).getPointer().orElseThrow());
         assertEquals(3, frames.get(2).getPointer().orElseThrow());
-        List<IPacket> received = new ArrayList<>();
-        UslpVirtualChannelReceiver receiver = receiver(received);
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
         receiver.accept(frames.get(0));
         frames.subList(2, frames.size()).forEach(receiver);
-        assertEquals(List.of(recovered), received);
+        assertEquals(2, log.packets.size());
+        assertPartial(log.packets.get(0), frames.get(0), lost, 10);
+        assertArrayEquals(recovered.getPacket(), log.packets.get(1).data);
+        assertTrue(log.packets.get(1).quality);
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{1, 2, 1}, log.gaps.get(0));
     }
 
     @Test
@@ -96,24 +103,24 @@ class UslpPacketServiceTest {
                         damaged.get(2).getConstructionRule()));
         assertEquals(3, next.get(0).getVirtualChannelFrameCount());
         assertEquals(0, expeditedFrame.getVirtualChannelFrameCount());
-        List<IPacket> received = new ArrayList<>();
-        List<Integer> maps = new ArrayList<>();
+        ReceptionLog log = new ReceptionLog();
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100, 3, 4);
-        receiver.register(new IVirtualChannelReceiverOutput() {
-            @Override
-            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
-                                             byte[] data, boolean qualityIndicator) {
-                received.add(new SpacePacket(data, qualityIndicator));
-                maps.add(((UslpTransferFrame) firstFrame).getMapId());
-            }
-        });
+        receiver.register(log);
         receiver.accept(damaged.get(0));
         receiver.accept(damaged.get(2));
         receiver.accept(next.get(0));
         receiver.accept(expeditedFrame);
         next.subList(1, next.size()).forEach(receiver);
-        assertEquals(List.of(expedited, good), received);
-        assertEquals(List.of(3, 4), maps);
+        assertEquals(3, log.packets.size());
+        assertPartial(log.packets.get(0), damaged.get(0), lost, 10);
+        assertArrayEquals(expedited.getPacket(), log.packets.get(1).data);
+        assertArrayEquals(good.getPacket(), log.packets.get(2).data);
+        assertTrue(log.packets.get(1).quality);
+        assertTrue(log.packets.get(2).quality);
+        assertEquals(3, ((UslpTransferFrame) log.packets.get(1).firstFrame).getMapId());
+        assertEquals(4, ((UslpTransferFrame) log.packets.get(2).firstFrame).getMapId());
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{1, 2, 1}, log.gaps.get(0));
     }
 
     @Test
@@ -209,6 +216,156 @@ class UslpPacketServiceTest {
             assertEquals(1, received.size());
             assertEquals(frames, receivedFrames);
             assertEquals(5, channel.getVirtualChannelId());
+        }
+    }
+
+    @Test
+    void shortLastSegmentReportsPartialEncapsulationPacketAndUnknownFrameGap() {
+        EncapsulationPacket lost = EncapsulationPacketBuilder.create()
+                .setEncapsulationProtocolId(EncapsulationPacket.ProtocolIdType.PROTOCOL_ID_LTP)
+                .setData(new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}).build();
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(VARIABLE).setAddress(0x8123, false, 5, 0);
+        UslpTransferFrame first = builder.setSequence(false, false, 0)
+                .setDataZone(START_SEGMENT, 0, -1, Arrays.copyOf(lost.getPacket(), 6)).build();
+        UslpTransferFrame last = builder.setSequence(false, false, 1)
+                .setDataZone(LAST_SEGMENT, 0, -1, Arrays.copyOfRange(lost.getPacket(), 6, 8)).build();
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
+        receiver.accept(first);
+        receiver.accept(last);
+
+        assertEquals(1, log.packets.size());
+        assertTrue(log.packets.get(0).encapsulation);
+        assertPartial(log.packets.get(0), first, lost, 8);
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{1, 1, -1}, log.gaps.get(0));
+    }
+
+    @Test
+    void interruptionBeforeHeaderIsKnownStillReportsGapAndRecovers() {
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(VARIABLE).setAddress(0x8123, false, 5, 0);
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
+        receiver.accept(builder.setSequence(false, false, 10)
+                .setDataZone(START_SEGMENT, 0, -1, new byte[]{0, 1, 2}).build());
+        SpacePacket good = packet(2, 1);
+        receiver.accept(builder.setSequence(false, false, 11)
+                .setDataZone(UNSEGMENTED, 0, -1, good.getPacket()).build());
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{11, 11, -1}, log.gaps.get(0));
+        assertEquals(1, log.packets.size());
+        assertTrue(log.packets.get(0).quality);
+        assertArrayEquals(good.getPacket(), log.packets.get(0).data);
+    }
+
+    @Test
+    void fixedPointerEndsPartialPacketAndKeepsNewPacketInSameFrame() {
+        SpacePacket lost = packet(1, 17);
+        SpacePacket good = packet(2, 1);
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(FIXED).setAddress(0x8123, false, 5, 0);
+        UslpTransferFrame first = builder.setSequence(false, false, 0)
+                .setDataZone(PACKETS, 0, 0, Arrays.copyOf(lost.getPacket(), 10)).build();
+        byte[] zone = Arrays.copyOfRange(lost.getPacket(), 10, 20);
+        System.arraycopy(good.getPacket(), 0, zone, 3, good.getLength());
+        UslpTransferFrame next = builder.setSequence(false, false, 1).setDataZone(PACKETS, 0, 3, zone).build();
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
+        receiver.accept(first);
+        receiver.accept(next);
+        assertEquals(2, log.packets.size());
+        assertPartial(log.packets.get(0), first, lost, 13);
+        assertTrue(log.packets.get(1).quality);
+        assertArrayEquals(good.getPacket(), log.packets.get(1).data);
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{1, 1, -1}, log.gaps.get(0));
+    }
+
+    @Test
+    void initialContinuationSignalsGapEvenWithoutCounterOrHeader() {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 20, 0, false, FORBIDDEN, 0, 0);
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(profile).setAddress(0x8123, false, 5, 0);
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
+        receiver.accept(builder.setDataZone(LAST_SEGMENT, 0, -1, new byte[]{1, 2}).build());
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{-1, -1, -1}, log.gaps.get(0));
+        assertTrue(log.packets.isEmpty());
+    }
+
+    @Test
+    void wideCounterGapsReachBothOutputSignaturesEvenWithoutPendingPacket() {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 40, 0, false, FORBIDDEN, 7, 7);
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(profile).setAddress(0x8123, false, 5, 0);
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        ReceptionLog log = new ReceptionLog();
+        receiver.register(log);
+        List<int[]> legacyGaps = new ArrayList<>();
+        receiver.register(new IVirtualChannelReceiverOutput() {
+            @Override
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expected, int received, int missing) {
+                legacyGaps.add(new int[]{expected, received, missing});
+            }
+        });
+        long count = 1L << 40;
+        byte[] data = packet(1, 1).getPacket();
+        receiver.accept(builder.setSequence(false, false, (1L << 56) - 1).setDataZone(UNSEGMENTED, 0, -1, data).build());
+        receiver.accept(builder.setSequence(false, false, count).setDataZone(UNSEGMENTED, 0, -1, data).build());
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{0, count, count}, log.gaps.get(0));
+        assertEquals(1, legacyGaps.size());
+        assertArrayEquals(new int[]{0, -1, -1}, legacyGaps.get(0));
+        assertEquals(2, log.packets.size());
+    }
+
+    private static void assertPartial(PacketEvent event, UslpTransferFrame firstFrame, IPacket packet, int prefixLength) {
+        assertSame(firstFrame, event.firstFrame);
+        assertFalse(event.quality);
+        assertArrayEquals(Arrays.copyOf(Arrays.copyOf(packet.getPacket(), prefixLength), packet.getLength()), event.data);
+        assertEquals(1, event.gaps.size());
+        assertEquals(prefixLength, event.gaps.get(0).getIndex());
+        assertEquals(PacketGap.UNKNOWN_LENGTH, event.gaps.get(0).getLength());
+    }
+
+    private static final class ReceptionLog implements IVirtualChannelReceiverOutput {
+        private final List<PacketEvent> packets = new ArrayList<>();
+        private final List<long[]> gaps = new ArrayList<>();
+
+        @Override
+        public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                         byte[] data, boolean quality, List<PacketGap> packetGaps) {
+            packets.add(new PacketEvent(firstFrame, data, quality, packetGaps, false));
+        }
+
+        @Override
+        public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
+                                                 byte[] data, boolean quality, List<PacketGap> packetGaps) {
+            packets.add(new PacketEvent(firstFrame, data, quality, packetGaps, true));
+        }
+
+        @Override
+        public void gapDetected(AbstractVirtualChannelReceiver<?> vc, long expected, long received, long missing) {
+            gaps.add(new long[]{expected, received, missing});
+        }
+    }
+
+    private static final class PacketEvent {
+        private final AbstractTransferFrame firstFrame;
+        private final byte[] data;
+        private final boolean quality;
+        private final List<PacketGap> gaps;
+        private final boolean encapsulation;
+
+        private PacketEvent(AbstractTransferFrame firstFrame, byte[] data, boolean quality, List<PacketGap> gaps,
+                            boolean encapsulation) {
+            this.firstFrame = firstFrame;
+            this.data = data;
+            this.quality = quality;
+            this.gaps = gaps;
+            this.encapsulation = encapsulation;
         }
     }
 

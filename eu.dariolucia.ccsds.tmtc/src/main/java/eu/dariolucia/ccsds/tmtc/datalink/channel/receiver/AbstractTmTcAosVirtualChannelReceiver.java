@@ -88,7 +88,7 @@ public abstract class AbstractTmTcAosVirtualChannelReceiver<T extends AbstractTr
     }
 
     protected final void notifyGapDetected(int expectedVcCount, int receivedVcCount, int missingFrames) {
-        notifyListeners(o -> o.gapDetected(this, expectedVcCount, receivedVcCount, missingFrames));
+        notifyListeners(o -> o.gapDetected(this, (long) expectedVcCount, receivedVcCount, missingFrames));
     }
 
     @Override

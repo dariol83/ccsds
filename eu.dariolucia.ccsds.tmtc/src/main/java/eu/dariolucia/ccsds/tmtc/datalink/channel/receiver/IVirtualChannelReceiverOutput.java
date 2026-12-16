@@ -55,7 +55,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param firstFrame the frame containing the first part of the packet
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
-     * @param gaps the gaps present in the packet, due to frame gaps
+     * @param gaps the missing ranges in the packet, potentially with unknown length
      */
     default void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
@@ -81,7 +81,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param firstFrame the frame containing the first part of the packet
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
-     * @param gaps the gaps present in the packet, due to frame gaps
+     * @param gaps the missing ranges in the packet, potentially with unknown length
      */
     default void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
@@ -143,11 +143,31 @@ public interface IVirtualChannelReceiverOutput {
      * This method signals the identification of a frame gap.
      *
      * @param vc the virtual channel that identified the gap
-     * @param expectedVc the expected VC counter
-     * @param receivedVc the received VC counter
-     * @param missingFrames the computed number of missing frames
+     * @param expectedVc the expected VC counter, or -1 if unknown
+     * @param receivedVc the received VC counter, or -1 if absent
+     * @param missingFrames the computed number of missing frames, or -1 if unknown
      */
     default void gapDetected(AbstractVirtualChannelReceiver<?> vc,int expectedVc, int receivedVc, int missingFrames) {
         // None
     }
+
+    /**
+     * Signals a continuity gap in a channel with wide counters, or a packet
+     * reconstruction interruption for which the missing frame count is unknown.
+     * By default this forwards to the integer callback, using -1 for any value
+     * that cannot be represented there.
+     *
+     * @param vc the virtual channel that identified the gap
+     * @param expectedVc the expected VC counter, or -1 if unknown
+     * @param receivedVc the received VC counter, or -1 if absent
+     * @param missingFrames the number of missing frames, or -1 if unknown
+     */
+    default void gapDetected(AbstractVirtualChannelReceiver<?> vc, long expectedVc, long receivedVc, long missingFrames) {
+        gapDetected(vc, narrowGapValue(expectedVc), narrowGapValue(receivedVc), narrowGapValue(missingFrames));
+    }
+
+    private static int narrowGapValue(long value) {
+        return value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE ? (int) value : -1;
+    }
+
 }
