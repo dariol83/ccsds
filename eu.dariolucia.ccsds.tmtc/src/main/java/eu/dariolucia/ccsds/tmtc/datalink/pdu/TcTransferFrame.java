@@ -201,7 +201,7 @@ public class TcTransferFrame extends AbstractTransferFrame {
         transferFrameVersionNumber = tfvn;
         bypassFlag = (twoOctets & (short) 0x2000) != 0;
         controlCommandFlag = (twoOctets & (short) 0x1000) != 0;
-        spacecraftId = (short) (twoOctets & (short) 0x03FF);
+        spacecraftId = twoOctets & (short) 0x03FF;
 
         // Next 2 octets
         twoOctets = in.getShort();
@@ -220,21 +220,21 @@ public class TcTransferFrame extends AbstractTransferFrame {
         }
 
         // Last octet
-        virtualChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
+        virtualChannelFrameCount = Byte.toUnsignedInt(in.get());
 
         // If security is present, then the Transfer Frame Data Field is located as specified by CCSDS 232.0-B-3, 6.3.1.
         if(getFrameType() == FrameType.BC) {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH);
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH;
             dataFieldLength = frameLength - dataFieldStart - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = 0;
             this.securityTrailerLength = 0;
         } else if(securityHeaderLength > 0) {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0) + securityHeaderLength);
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0) + securityHeaderLength;
             dataFieldLength = frameLength - dataFieldStart - securityTrailerLength - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = securityHeaderLength;
             this.securityTrailerLength = securityTrailerLength;
         } else {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0));
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0);
             dataFieldLength = frameLength - dataFieldStart - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = 0;
             this.securityTrailerLength = 0;

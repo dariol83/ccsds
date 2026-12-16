@@ -368,11 +368,11 @@ public class FarmEngine implements Supplier<Clcw> {
     }
 
     private boolean insideNegativePart(TcTransferFrame frame) {
-        return negativeWindow.contains(frame.getVirtualChannelFrameCount());
+        return negativeWindow.contains(Math.toIntExact(frame.getVirtualChannelFrameCount()));
     }
 
     private boolean insidePositivePart(TcTransferFrame frame) {
-        return positiveWindow.contains(frame.getVirtualChannelFrameCount());
+        return positiveWindow.contains(Math.toIntExact(frame.getVirtualChannelFrameCount()));
     }
 
     private void processBufferRelease() {

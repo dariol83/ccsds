@@ -512,7 +512,7 @@ public class FopEngine {
             }
             
             // If the set contains the frame count, all fine
-            int currentNNR = next.getFrame().getVirtualChannelFrameCount();
+            int currentNNR = Math.toIntExact(next.getFrame().getVirtualChannelFrameCount());
             if(expander.contains(currentNNR)) {
                 // Acked - Confirm
                 confirm(next.getFrame()); // a)
@@ -572,7 +572,7 @@ public class FopEngine {
                 // a Type-AD FDU is available on the Wait_Queue. If so, the FDU is removed from the Wait_Queue, an
                 // 'Accept Response to Request to Transfer FDU' is passed to the Higher Layer, and the 'Transmit Type-AD Frame'
                 // action for the FDU is performed.
-                if(waitQueue.get() != null && waitQueue.get().getFrameType() == TcTransferFrame.FrameType.AD && lessThan(waitQueue.get().getVirtualChannelFrameCount(), (expectedAckFrameSequenceNumber + fopSlidingWindow), fopSlidingWindow)) {
+                if(waitQueue.get() != null && waitQueue.get().getFrameType() == TcTransferFrame.FrameType.AD && lessThan(Math.toIntExact(waitQueue.get().getVirtualChannelFrameCount()), (expectedAckFrameSequenceNumber + fopSlidingWindow), fopSlidingWindow)) {
                     TcTransferFrame toTransmit = waitQueue.getAndSet(null);
                     accept(toTransmit);
                     transmitTypeAdFrame(toTransmit);

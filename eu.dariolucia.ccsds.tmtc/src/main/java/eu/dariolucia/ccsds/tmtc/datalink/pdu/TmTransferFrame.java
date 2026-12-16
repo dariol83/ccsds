@@ -117,12 +117,12 @@ public class TmTransferFrame extends AbstractTransferFrame {
         }
 
         transferFrameVersionNumber = tfvn;
-        spacecraftId = (short) ((twoOctets & (short) 0x3FF0) >> 4);
+        spacecraftId = (twoOctets & (short) 0x3FF0) >> 4;
         virtualChannelId = (short) ((twoOctets & (short) 0x000E) >> 1);
         ocfPresent = (twoOctets & (short) 0x0001) != 0;
 
         masterChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
-        virtualChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
+        virtualChannelFrameCount = Byte.toUnsignedInt(in.get());
 
         twoOctets = in.getShort();
 
@@ -167,9 +167,9 @@ public class TmTransferFrame extends AbstractTransferFrame {
         // OCF
         if(ocfPresent) {
             if(fecfPresent) {
-                ocfStart = (short) (frame.length - 6);
+                ocfStart = frame.length - 6;
             } else {
-                ocfStart = (short) (frame.length - 4);
+                ocfStart = frame.length - 4;
             }
         } else {
             ocfStart = -1;

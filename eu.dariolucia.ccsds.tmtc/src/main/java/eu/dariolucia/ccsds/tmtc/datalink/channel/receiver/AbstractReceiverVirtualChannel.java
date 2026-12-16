@@ -145,7 +145,7 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
         int missingBytes = 0;
         if (isGapDetectionApplicable(frame) && this.currentVcSequenceCounter > -1) {
             int expectedNext = (this.currentVcSequenceCounter + 1) % getVcFrameCounterModulo();
-            int current = frame.getVirtualChannelFrameCount();
+            int current = Math.toIntExact(frame.getVirtualChannelFrameCount());
             if (current != expectedNext) {
                 // Gap found
                 gapDetected = true;
@@ -155,7 +155,7 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
                 notifyGapDetected(expectedNext, current, missingFrames);
             }
         }
-        this.currentVcSequenceCounter = frame.getVirtualChannelFrameCount();
+        this.currentVcSequenceCounter = Math.toIntExact(frame.getVirtualChannelFrameCount());
 
         // Get the available data for packets, if not derived yet
         if(detectedFrameDataLength == -1) {

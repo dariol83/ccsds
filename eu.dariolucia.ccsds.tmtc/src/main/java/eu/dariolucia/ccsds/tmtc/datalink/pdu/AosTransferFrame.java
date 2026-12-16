@@ -174,7 +174,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
         }
 
         transferFrameVersionNumber = tfvn;
-        spacecraftId = (short) ((twoOctets & (short) 0x3FC0) >> 6);
+        spacecraftId = (twoOctets & (short) 0x3FC0) >> 6;
         virtualChannelId = (short) (twoOctets & (short) 0x003F);
 
         if(virtualChannelId == 63) {
@@ -195,7 +195,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
             throw new IllegalArgumentException("Virtual Channel Frame Count Cycle: expected 0, actual " + virtualChannelFrameCountCycle);
         }
 
-        dataFieldStart = (short) (AOS_PRIMARY_HEADER_LENGTH + (frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_FHEC_LENGTH : 0) + transferFrameInsertZoneLength);
+        dataFieldStart = AOS_PRIMARY_HEADER_LENGTH + (frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_FHEC_LENGTH : 0) + transferFrameInsertZoneLength;
         // Use of security (if present)
         dataFieldStart += securityHeaderLength;
 
@@ -234,9 +234,9 @@ public class AosTransferFrame extends AbstractTransferFrame {
         // OCF
         if(ocfPresent) {
             if(fecfPresent) {
-                ocfStart = (short) (frame.length - 6);
+                ocfStart = frame.length - 6;
             } else {
-                ocfStart = (short) (frame.length - 4);
+                ocfStart = frame.length - 4;
             }
         } else {
             ocfStart = -1;

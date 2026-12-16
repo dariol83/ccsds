@@ -55,7 +55,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
     /**
      * Spacecraft id.
      */
-    protected short spacecraftId;
+    protected int spacecraftId;
     /**
      * Virtual channel id.
      */
@@ -63,12 +63,12 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
     /**
      * Frame count on the virtual channel, this frame belongs to.
      */
-    protected int virtualChannelFrameCount;
+    protected long virtualChannelFrameCount;
 
     /**
      * Data field start offset from the beginning of the frame.
      */
-    protected short dataFieldStart;
+    protected int dataFieldStart;
 
     /**
      * Length of the data field (i.e. excluding FECF, OCF and security fields, if present
@@ -78,7 +78,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
     /**
      * Operational control field start offset from the beginning of the frame: valid values only if ocdPresent is true.
      */
-    protected short ocfStart;
+    protected int ocfStart;
 
     /**
      * FECF result: valid value only if fecfPresent is true. If there is no FECF, then the frame is considered valid.
@@ -163,7 +163,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
      *
      * @return the spacecraft id
      */
-    public short getSpacecraftId() {
+    public int getSpacecraftId() {
         return spacecraftId;
     }
 
@@ -181,7 +181,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
      *
      * @return the virtual channel frame count
      */
-    public int getVirtualChannelFrameCount() {
+    public long getVirtualChannelFrameCount() {
         return virtualChannelFrameCount;
     }
 
@@ -191,7 +191,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
      *
      * @return the start index of the frame data field
      */
-    public short getDataFieldStart() {
+    public int getDataFieldStart() {
         return dataFieldStart;
     }
 
@@ -201,7 +201,7 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
      *
      * @return the start index of the OCF
      */
-    public short getOcfStart() {
+    public int getOcfStart() {
         return ocfStart;
     }
 

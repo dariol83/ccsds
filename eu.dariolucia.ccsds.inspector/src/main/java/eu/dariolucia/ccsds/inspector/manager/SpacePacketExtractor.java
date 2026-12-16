@@ -49,13 +49,13 @@ public class SpacePacketExtractor {
         // Map type to byte (internal representation)
         byte type = mapType(atf); // 0: TM, 1: TC, 2: AOS
         byte vcId = (byte) atf.getVirtualChannelId(); // In AOS it is 6 bits, so OK
-        short scId = atf.getSpacecraftId();
+        int scId = atf.getSpacecraftId();
 
         int key = type;
         key <<= 8;
         key |= (int) vcId;
         key <<= 16;
-        key |= (int) scId;
+        key |= scId;
 
         AbstractReceiverVirtualChannel channel = id2vc.get(key);
         if (channel == null) {
@@ -102,12 +102,12 @@ public class SpacePacketExtractor {
 
     private class VirtualChannelObserver implements IVirtualChannelReceiverOutput {
 
-        private final short scId;
+        private final int scId;
 
         private final Consumer<SpacePacket> packetSink;
         private final BiConsumer<SeverityEnum, String> messageSink;
 
-        public VirtualChannelObserver(short scId, Consumer<SpacePacket> packetSink, BiConsumer<SeverityEnum, String> messageSink) {
+        public VirtualChannelObserver(int scId, Consumer<SpacePacket> packetSink, BiConsumer<SeverityEnum, String> messageSink) {
             this.scId = scId;
             this.packetSink = packetSink;
             this.messageSink = messageSink;
@@ -123,7 +123,7 @@ public class SpacePacketExtractor {
             try {
                 SpacePacket spp = new SpacePacket(packet, qualityIndicator);
                 spp.setAnnotationValue(IConnector.ANNOTATION_TIME_KEY, Instant.now());
-                spp.setAnnotationValue(ConnectorManager.ANNOTATION_SCID_KEY, (int) scId);
+                spp.setAnnotationValue(ConnectorManager.ANNOTATION_SCID_KEY, scId);
                 spp.setAnnotationValue(ConnectorManager.ANNOTATION_VCID_KEY, vc.getVirtualChannelId());
                 packetSink.accept(spp);
             } catch(Exception e) {
