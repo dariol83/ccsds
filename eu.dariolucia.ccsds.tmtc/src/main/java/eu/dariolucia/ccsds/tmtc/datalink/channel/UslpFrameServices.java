@@ -165,7 +165,9 @@ public final class UslpFrameServices implements Consumer<UslpTransferFrame> {
             throw new IllegalArgumentException("USLP frame service output exceeds the managed length");
         }
         byte[] completed = Arrays.copyOf(frameData, length);
-        System.arraycopy(insertZone, 0, completed, submitted.getDataFieldStart() - insertZone.length, insertZone.length);
+        int insertStart = submitted.getDataFieldStart() - profile.getSecurityHeaderLength(submitted.isTruncated())
+                - insertZone.length;
+        System.arraycopy(insertZone, 0, completed, insertStart, insertZone.length);
         if (appendOcf) {
             completed[4] = (byte) ((length - 1) >>> 8);
             completed[5] = (byte) (length - 1);

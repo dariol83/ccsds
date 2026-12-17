@@ -19,6 +19,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
@@ -53,6 +54,8 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     private final int spacecraftId;
     private final boolean destination;
     private final int maxSduLength;
+    private final UslpSecurityAssociation.Receiver security;
+    private final UslpSecurityAssociation.Receiver truncatedSecurity;
     private final Service[] services = new Service[16];
     private final Assembly[] assemblies = {new Assembly(), new Assembly()};
 
@@ -67,7 +70,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxPacketLength,
                                       int... mapIds) {
-        this(spacecraftId, destination, virtualChannelId, maxPacketLength);
+        this(spacecraftId, destination, virtualChannelId, maxPacketLength, null, null);
         if (mapIds.length == 0) {
             services[0] = Service.PACKET;
         }
@@ -87,11 +90,31 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId,
                                       Map<Integer, Service> services, int maxSduLength) {
-        this(spacecraftId, destination, virtualChannelId, maxSduLength);
+        this(spacecraftId, destination, virtualChannelId, services, maxSduLength, null, null);
+    }
+
+    /**
+     * Creates a receiver that authenticates frames at the VC reception boundary.
+     *
+     * @param spacecraftId unsigned spacecraft ID
+     * @param destination whether the spacecraft is the destination
+     * @param virtualChannelId user-data VC ID, between 0 and 62
+     * @param services enabled MAP IDs and their services
+     * @param maxSduLength maximum accepted Packet or Access SDU length in octets
+     * @param security ordinary receiving association, or null for a VC without SDLS
+     * @param truncatedSecurity truncated receiving association, or null when unused
+     */
+    public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId,
+                                      Map<Integer, Service> services, int maxSduLength,
+                                      UslpSecurityAssociation.Receiver security,
+                                      UslpSecurityAssociation.Receiver truncatedSecurity) {
+        this(spacecraftId, destination, virtualChannelId, maxSduLength, security, truncatedSecurity);
         services.forEach(this::configure);
     }
 
-    private UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxSduLength) {
+    private UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxSduLength,
+                                       UslpSecurityAssociation.Receiver security,
+                                       UslpSecurityAssociation.Receiver truncatedSecurity) {
         super(virtualChannelId);
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62
                 || maxSduLength < 1) {
@@ -99,7 +122,14 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         }
         this.spacecraftId = spacecraftId;
         this.destination = destination;
+        if ((security != null && security.isTruncated())
+                || (truncatedSecurity != null && (security == null || !truncatedSecurity.isTruncated()
+                || truncatedSecurity.getSpi() == security.getSpi()))) {
+            throw new IllegalArgumentException("Receiving associations disagree with the USLP frame formats");
+        }
         this.maxSduLength = maxSduLength;
+        this.security = security;
+        this.truncatedSecurity = truncatedSecurity;
     }
 
     private void configure(int mapId, Service service) {
@@ -124,6 +154,33 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
                 || frame.getVirtualChannelId() != getVirtualChannelId()) {
             return;
         }
+        UslpSecurityAssociation.Receiver association = frame.isTruncated() ? truncatedSecurity : security;
+        if (frame.isSdlsProtected() != (security != null) || (frame.isSdlsProtected() && association == null)) {
+            rejectSecurity(frame, UslpSecurityAssociation.Failure.SECURITY_POLICY);
+            return;
+        }
+        if (association == null) {
+            extract(frame);
+            return;
+        }
+        UslpTransferFrame authenticated;
+        try {
+            authenticated = frame.processSecurity(association);
+        } catch (UslpSecurityAssociation.VerificationException e) {
+            rejectSecurity(frame, e.getReason());
+            return;
+        } catch (IllegalArgumentException e) {
+            rejectSecurity(frame, UslpSecurityAssociation.Failure.INVALID_DATA_FIELD);
+            return;
+        }
+        extract(authenticated);
+    }
+
+    private void rejectSecurity(UslpTransferFrame frame, UslpSecurityAssociation.Failure failure) {
+        notifyListeners(o -> o.sdlsFrameRejected(this, frame, failure));
+    }
+
+    private void extract(UslpTransferFrame frame) {
         Assembly state = assemblies[frame.isExpedited() ? 1 : 0];
         Service service = services[frame.getMapId()];
         if (frame.isTruncated()) {

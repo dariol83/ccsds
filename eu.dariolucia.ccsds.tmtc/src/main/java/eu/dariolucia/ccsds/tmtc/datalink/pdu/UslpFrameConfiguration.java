@@ -17,11 +17,13 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.pdu;
 
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
+
 import java.util.Objects;
 
 /**
  * Immutable managed wire parameters for a USLP virtual channel on a physical link.
- * Lengths are in octets. This profile covers frames without SDLS.
+ * Lengths are in octets. Existing constructors select frames without SDLS.
  */
 public final class UslpFrameConfiguration {
 
@@ -40,6 +42,7 @@ public final class UslpFrameConfiguration {
     private final int sequenceControlledCountLength;
     private final int expeditedCountLength;
     private final int truncatedFrameLength;
+    private final boolean sdls;
 
     /**
      * Configures the frame codec for a single VC's managed settings. The caller selects the
@@ -76,8 +79,16 @@ public final class UslpFrameConfiguration {
     public UslpFrameConfiguration(boolean fixedLength, int frameLengthLimit, int insertZoneLength,
                                   boolean fecfPresent, OcfPolicy ocfPolicy, int sequenceControlledCountLength,
                                   int expeditedCountLength, int truncatedFrameLength) {
+        this(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
+                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, false);
+    }
+
+    private UslpFrameConfiguration(boolean fixedLength, int frameLengthLimit, int insertZoneLength,
+                                   boolean fecfPresent, OcfPolicy ocfPolicy, int sequenceControlledCountLength,
+                                   int expeditedCountLength, int truncatedFrameLength, boolean sdls) {
+        this.sdls = sdls;
         this.ocfPolicy = Objects.requireNonNull(ocfPolicy, "ocfPolicy");
-        if (truncatedFrameLength != 0 && (fixedLength || truncatedFrameLength < 6
+        if (truncatedFrameLength != 0 && (fixedLength || truncatedFrameLength < (sdls ? 28 : 6)
                 || truncatedFrameLength > 32 || truncatedFrameLength > frameLengthLimit)) {
             throw new IllegalArgumentException("Invalid USLP truncated frame length");
         }
@@ -95,7 +106,8 @@ public final class UslpFrameConfiguration {
         // Include the primary header, largest configured counter, TFDF header and minimum data zone.
         int minimumLength = 7 + Math.max(sequenceControlledCountLength, expeditedCountLength)
                 + insertZoneLength + (fixedLength ? 3 : 1) + 1
-                + (ocfPolicy == OcfPolicy.REQUIRED ? 4 : 0) + (fecfPresent ? 2 : 0);
+                + (ocfPolicy == OcfPolicy.REQUIRED ? 4 : 0) + (fecfPresent ? 2 : 0)
+                + getSecurityHeaderLength(false) + getSecurityTrailerLength();
         if (frameLengthLimit < minimumLength || frameLengthLimit > UslpTransferFrame.MAX_FRAME_LENGTH) {
             throw new IllegalArgumentException("Invalid USLP managed frame length: " + frameLengthLimit);
         }
@@ -105,6 +117,33 @@ public final class UslpFrameConfiguration {
         this.fecfPresent = fecfPresent;
         this.sequenceControlledCountLength = sequenceControlledCountLength;
         this.expeditedCountLength = expeditedCountLength;
+    }
+
+    /**
+     * Selects SDLS for this VC, including Annex D frames when enabled.
+     *
+     * @return a managed configuration with SDLS enabled
+     * @throws IllegalArgumentException if the frame lengths cannot accommodate the security fields
+     */
+    public UslpFrameConfiguration withSdls() {
+        return new UslpFrameConfiguration(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
+                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, true);
+    }
+
+    /** @return whether SDLS is required for user data on this VC */
+    public boolean isSdlsEnabled() { return sdls; }
+
+    /**
+     * @param truncated whether the frame has an Annex D primary header
+     * @return the security header length, or zero without SDLS
+     */
+    public int getSecurityHeaderLength(boolean truncated) {
+        return sdls ? UslpSecurityAssociation.headerLength(truncated) : 0;
+    }
+
+    /** @return the security trailer length, or zero without SDLS */
+    public int getSecurityTrailerLength() {
+        return sdls ? UslpSecurityAssociation.TRAILER_LENGTH : 0;
     }
 
     /** @return the managed Annex D frame length, or zero when disabled */

@@ -49,9 +49,9 @@ no applicable boundary. The builder requires the complete TFDZ, including any fi
 fill. `getDataFieldCopy()` includes the TFDF header. A malformed header raises
 `IllegalArgumentException`. An FECF mismatch is reported by `isValid()`.
 
-The frame codec exposes the raw TFDZ. The channel services below interpret its
-contents. COP, SDLS, physical-link acquisition and release scheduling are separate
-layers.
+The frame codec exposes the TFDZ to the channel services below. For an
+SDLS-protected frame, the codec exposes the wire metadata and defers TFDF parsing
+until the receiving VC authenticates the frame.
 
 ### USLP VC and MAP Packet services
 
@@ -150,8 +150,8 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
 - A variable-length VC can opt into Annex D with a managed truncated length
   from 6 to 32 octets. `sendTruncatedMapAccess` sends one complete expedited
   MAP Access SDU sized to fill the truncated data zone. The implicit service
-  uses no ordinary VC counter, Insert Zone, OCF, or FECF. This profile covers
-  non-SDLS truncated frames.
+  uses no ordinary VC counter, Insert Zone, OCF, or FECF. With SDLS enabled,
+  the managed truncated length is 28 to 32 octets.
 - `UslpFrameBatch` packs and delimits multiple frames for a coding sublayer.
   It enforces the managed frame limit and keeps ordinary and truncated
   frames in separate batches. `UslpCltuCodec` integrates the existing BCH
@@ -161,6 +161,50 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
 
 The wire rules follow [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf)
 and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
+
+### USLP Space Data Link Security
+
+Enable SDLS with `UslpFrameConfiguration.withSdls()`. This profile implements the
+[CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E4
+AES-256-GCM baseline for ordinary frames under COP-none. The Security Header
+carries the 16-bit SPI and a 96-bit IV, and the Security Trailer carries the
+128-bit tag. For the optional CCSDS 732.1-B-3 Annex D profile, provision a
+separate sending and receiving association with an agreed 64-bit IV prefix.
+The Security Header transmits the SPI and the low 32 IV bits, and the tag
+remains 128 bits. The wire overhead is 30 octets for ordinary frames and 22
+for truncated frames, as accounted for by the sender's packing and segmentation.
+
+Supply matching `UslpSecurityAssociation.Sender` and
+`UslpSecurityAssociation.Receiver` parameters to the VC endpoints at the two
+ends of the link. The association applies to all configured MAPs of that VC.
+The builder applies security to the complete TFDF, including its header and
+pointer, before calculating the FECF and passing frames to channel coding.
+The Annex E4 authentication mask retains the VC ID, MAP ID and SPI in the
+associated data. Insert and OCF bytes can be set during frame finalization and
+remain available to their frame services. IDLE, Master Channel Frame and
+Virtual Channel Frame services operate at their existing boundaries.
+
+On reception, frame decoding and FECF checking precede MC/VC routing.
+The receiving VC verifies the SPI, GCM tag and anti-replay window before
+updating continuity or extracting Packet, Access or Octet Stream data. It
+reports SDLS failures through `IVirtualChannelReceiverOutput.sdlsFrameRejected`.
+Subsequent authenticated frames allow the existing continuity logic to report
+any resulting data gaps. An opaque SDLS frame provides wire metadata and
+`getFrame()`, while its TFDF accessors require successful `processSecurity`.
+The frame handed to the receiver output has a readable plaintext TFDF and
+retains the original ciphertext and FECF in its wire image. `isValid()`
+reports frame format and FECF status.
+
+Applications supply keys, security associations and counter state. The sender
+increments the managed IV before use. The receiver accepts only a higher IV
+within its configured forward window. Use `getLastIv()` to checkpoint state
+and resume with a managed IV consistent with the peer's window. Allocate
+unique IV ranges for every use of a key, including across directions and
+frame formats, and persist the transmit high-water mark before releasing
+frames or reserve it in advance. Restore receive state after restart to
+preserve replay protection. Reprovision the association before its IV space
+is exhausted, including before the transmitted 32-bit counter wraps for
+Annex D.
 
 ### Common virtual-channel receiver
 

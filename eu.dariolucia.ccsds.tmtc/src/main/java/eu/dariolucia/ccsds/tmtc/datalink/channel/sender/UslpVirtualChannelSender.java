@@ -21,6 +21,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
 import eu.dariolucia.ccsds.tmtc.transport.builder.EncapsulationPacketBuilder;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.IPacket;
@@ -44,6 +45,8 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
     private static final int IDLE_VC_ID = 63;
 
     private final UslpFrameConfiguration configuration;
+    private final UslpSecurityAssociation.Sender security;
+    private final UslpSecurityAssociation.Sender truncatedSecurity;
     private final boolean destination;
     private final byte[] defaultInsertZone;
     private final byte[] defaultOcf;
@@ -75,6 +78,25 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      */
     public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
                             int virtualChannelId, byte[] defaultInsertZone, byte[] defaultOcf) {
+        this(configuration, spacecraftId, destination, virtualChannelId, defaultInsertZone, defaultOcf, null, null);
+    }
+
+    /**
+     * Configures sending security associations together with the managed frame formats.
+     *
+     * @param configuration managed frame parameters
+     * @param spacecraftId unsigned spacecraft ID
+     * @param destination whether the spacecraft is the destination
+     * @param virtualChannelId VC ID, from 0 to 62 for SDLS
+     * @param defaultInsertZone Insert Zone contents for default dispatch, empty when absent
+     * @param defaultOcf OCF contents for default dispatch, null when absent
+     * @param security ordinary sending association, required if SDLS is enabled
+     * @param truncatedSecurity truncated sending association, required if SDLS and truncation are enabled
+     */
+    public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
+                                    int virtualChannelId, byte[] defaultInsertZone, byte[] defaultOcf,
+                                    UslpSecurityAssociation.Sender security,
+                                    UslpSecurityAssociation.Sender truncatedSecurity) {
         super(spacecraftId, virtualChannelId, Objects.requireNonNull(configuration, "configuration").isFecfPresent());
         this.configuration = configuration;
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > IDLE_VC_ID) {
@@ -83,10 +105,20 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
         if (virtualChannelId == IDLE_VC_ID && !configuration.isFixedLength()) {
             throw new IllegalArgumentException("USLP idle VC requires a fixed-length profile");
         }
+        boolean truncatedSdls = configuration.isSdlsEnabled() && configuration.getTruncatedFrameLength() != 0;
+        if (configuration.isSdlsEnabled() != (security != null)
+                || (security != null && (security.isTruncated() || virtualChannelId == IDLE_VC_ID))
+                || truncatedSdls != (truncatedSecurity != null)
+                || (truncatedSecurity != null && (!truncatedSecurity.isTruncated()
+                || truncatedSecurity.getSpi() == security.getSpi()))) {
+            throw new IllegalArgumentException("Sending associations disagree with the managed USLP frame formats");
+        }
+        this.security = security;
+        this.truncatedSecurity = truncatedSecurity;
         this.destination = destination;
         this.defaultInsertZone = defaultInsertZone.clone();
         this.defaultOcf = defaultOcf == null ? null : defaultOcf.clone();
-        this.defaultDataZoneCapacity = new UslpTransferFrameBuilder(configuration)
+        this.defaultDataZoneCapacity = new UslpTransferFrameBuilder(configuration, security)
                 .setOcf(this.defaultOcf).getFreeUserDataLength();
     }
 
@@ -278,7 +310,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      */
     public UslpTransferFrame sendTruncatedMapAccess(int mapId, byte[] sdu) {
         requireUserDataChannel();
-        UslpTransferFrame frame = new UslpTransferFrameBuilder(configuration)
+        UslpTransferFrame frame = new UslpTransferFrameBuilder(configuration, truncatedSecurity)
                 .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
                 .buildTruncated(sdu);
         notifyTransferFrameGenerated(frame, 0);
@@ -368,7 +400,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
             qos = expedited ? 1 : 0;
             width = configuration.getFrameCountLength(expedited);
             mask = (1L << (8 * width)) - 1;
-            builder = new UslpTransferFrameBuilder(configuration)
+            builder = new UslpTransferFrameBuilder(configuration, security)
                     .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
                     .setSequence(expedited, false, width == 0 ? -1 : nextCount[qos])
                     .setInsertZone(insertZone)

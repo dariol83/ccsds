@@ -19,6 +19,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.pdu;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
 import eu.dariolucia.ccsds.tmtc.coding.IDecodingFunction;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -28,6 +29,7 @@ import java.util.OptionalInt;
  * Unified Space Data Link Protocol transfer frame (CCSDS 732.1-B-3, section 4 and Annex D).
  * The Transfer Frame Data Field (TFDF) includes its header and the Transfer Frame Data Zone (TFDZ).
  * Malformed frames are rejected, while an FECF mismatch is reported through {@link #isValid()}.
+ * For SDLS frames, TFDF validation and access require {@link #processSecurity(UslpSecurityAssociation.Receiver)}.
  */
 public final class UslpTransferFrame extends AbstractTransferFrame {
 
@@ -73,6 +75,9 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     private static final int IDLE_UPID = 31;
     private static final int UNSEGMENTED_HEADER = 0xE0;
 
+    private final UslpFrameConfiguration configuration;
+    private final int securityHeaderStart;
+    private final byte[] plaintextDataField;
     private final boolean truncated;
     private final boolean destination;
     private final boolean expedited;
@@ -94,7 +99,13 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
      * @throws IllegalArgumentException if the header, lengths or managed fields are inconsistent
      */
     public UslpTransferFrame(byte[] frame, UslpFrameConfiguration configuration) {
+        this(frame, configuration, null);
+    }
+
+    private UslpTransferFrame(byte[] frame, UslpFrameConfiguration configuration, byte[] plaintextDataField) {
         super(frame, !isTruncatedHeader(frame) && configuration.isFecfPresent());
+        this.configuration = configuration;
+        this.plaintextDataField = plaintextDataField;
         require(frame.length >= ADDRESS_LENGTH, "Missing USLP address");
         ByteBuffer input = ByteBuffer.wrap(frame);
         int address = input.getInt();
@@ -106,80 +117,105 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
         virtualChannelId = (short) ((address >>> 5) & 0x3F);
         mapId = (address >>> 1) & 0xF;
 
+        virtualChannelFrameCount = -1;
         if (truncated) {
             require(configuration.getTruncatedFrameLength() == frame.length && !isIdleFrame(),
                     "Truncated frame disagrees with managed length or uses the idle VC");
-            require(Byte.toUnsignedInt(frame[ADDRESS_LENGTH]) == (UNSEGMENTED_HEADER | ACCESS_UPID),
-                    "Invalid truncated USLP TFDF header");
             expedited = true;
             protocolControlCommand = false;
             countLength = 0;
-            virtualChannelFrameCount = -1;
-            ocfStart = -1;
             insertZoneStart = ADDRESS_LENGTH;
-            dataFieldStart = ADDRESS_LENGTH;
-            dataFieldLength = frame.length - ADDRESS_LENGTH;
-            constructionRule = ConstructionRule.UNSEGMENTED;
-            protocolIdentifier = ACCESS_UPID;
-            pointer = OptionalInt.empty();
-            dataZoneStart = ADDRESS_LENGTH + 1;
-            valid = true;
-            return;
+        } else {
+            require(frame.length >= BASE_HEADER_LENGTH && frame.length <= configuration.getFrameLengthLimit()
+                            && (!configuration.isFixedLength() || frame.length == configuration.getFrameLengthLimit()),
+                    "Frame size disagrees with managed length");
+            require(Short.toUnsignedInt(input.getShort()) + 1 == frame.length, "Encoded frame length disagrees with input");
+            int flags = Byte.toUnsignedInt(input.get());
+            expedited = (flags & 0x80) != 0;
+            protocolControlCommand = (flags & 0x40) != 0;
+            require((flags & 0x30) == 0, "Reserved header bits must be zero");
+            require(expedited || !protocolControlCommand, "Reserved bypass/control combination");
+
+            ocfPresent = (flags & 0x08) != 0;
+            UslpFrameConfiguration.OcfPolicy ocfPolicy = configuration.getOcfPolicy();
+            require(ocfPolicy == UslpFrameConfiguration.OcfPolicy.OPTIONAL
+                            || ocfPresent == (ocfPolicy == UslpFrameConfiguration.OcfPolicy.REQUIRED),
+                    "OCF presence disagrees with managed policy");
+            countLength = flags & 7;
+            require(countLength == configuration.getFrameCountLength(expedited),
+                    "Counter width disagrees with managed length");
+            insertZoneStart = BASE_HEADER_LENGTH + countLength;
         }
 
-        require(frame.length >= BASE_HEADER_LENGTH && frame.length <= configuration.getFrameLengthLimit()
-                && (!configuration.isFixedLength() || frame.length == configuration.getFrameLengthLimit()),
-                "Frame size disagrees with managed length");
-        require(Short.toUnsignedInt(input.getShort()) + 1 == frame.length, "Encoded frame length disagrees with input");
-        int flags = Byte.toUnsignedInt(input.get());
-        expedited = (flags & 0x80) != 0;
-        protocolControlCommand = (flags & 0x40) != 0;
-        require((flags & 0x30) == 0, "Reserved header bits must be zero");
-        require(expedited || !protocolControlCommand, "Reserved bypass/control combination");
-
-        ocfPresent = (flags & 0x08) != 0;
-        UslpFrameConfiguration.OcfPolicy ocfPolicy = configuration.getOcfPolicy();
-        require(ocfPolicy == UslpFrameConfiguration.OcfPolicy.OPTIONAL
-                || ocfPresent == (ocfPolicy == UslpFrameConfiguration.OcfPolicy.REQUIRED),
-                "OCF presence disagrees with managed policy");
-        countLength = flags & 7;
-        require(countLength == configuration.getFrameCountLength(expedited), "Counter width disagrees with managed length");
-
-        // Resolve all field boundaries before reading the counter, TFDF header or pointer.
-        int dataFieldEnd = frame.length - (fecfPresent ? 2 : 0) - (ocfPresent ? 4 : 0);
-        ocfStart = ocfPresent ? dataFieldEnd : -1;
-        insertZoneStart = BASE_HEADER_LENGTH + countLength;
-        dataFieldStart = insertZoneStart + configuration.getInsertZoneLength();
-        dataFieldLength = dataFieldEnd - dataFieldStart;
-        require(dataFieldLength >= 2, "Missing TFDF header or data zone");
-
-        virtualChannelFrameCount = -1;
+        // Resolve the wire boundaries before interpreting the counter or the TFDF.
+        int trailerEnd = frame.length - (fecfPresent ? 2 : 0) - (ocfPresent ? 4 : 0);
+        ocfStart = ocfPresent ? trailerEnd : -1;
+        securityHeaderStart = insertZoneStart + (truncated ? 0 : configuration.getInsertZoneLength());
+        dataFieldStart = securityHeaderStart + configuration.getSecurityHeaderLength(truncated);
+        dataFieldLength = trailerEnd - configuration.getSecurityTrailerLength() - dataFieldStart;
+        require(dataFieldLength >= (configuration.isFixedLength() ? 4 : 2), "Missing TFDF header, pointer or data zone");
         if (countLength != 0) {
             virtualChannelFrameCount = 0;
             for (int i = 0; i < countLength; ++i) {
                 virtualChannelFrameCount = (virtualChannelFrameCount << 8) | Byte.toUnsignedInt(input.get());
             }
         }
+        valid = !fecfPresent || Crc16Algorithm.getCrc16(frame, 0, frame.length - 2) == getFecf();
 
-        int tfdfHeader = Byte.toUnsignedInt(frame[dataFieldStart]);
+        if (isSdlsProtected()) {
+            require(!isIdleFrame() && !protocolControlCommand, "SDLS applies to USLP user data frames");
+            if (plaintextDataField == null) {
+                constructionRule = null;
+                protocolIdentifier = -1;
+                pointer = OptionalInt.empty();
+                dataZoneStart = -1;
+                return;
+            }
+        }
+
+        byte[] tfdf = plaintextDataField == null ? frame : plaintextDataField;
+        int offset = plaintextDataField == null ? dataFieldStart : 0;
+        int tfdfHeader = Byte.toUnsignedInt(tfdf[offset]);
         constructionRule = ConstructionRule.BY_CODE[tfdfHeader >>> 5];
         protocolIdentifier = tfdfHeader & 0x1F;
+        require(!truncated || tfdfHeader == (UNSEGMENTED_HEADER | ACCESS_UPID), "Invalid truncated USLP TFDF header");
         require(constructionRule.hasPointer() == configuration.isFixedLength(), "Construction rule disagrees with frame type");
         dataZoneStart = dataFieldStart + (constructionRule.hasPointer() ? 3 : 1);
-        require(dataZoneStart < dataFieldEnd, "Missing TFDF pointer or data zone");
+        int dataZoneLength = dataFieldLength - (dataZoneStart - dataFieldStart);
         if (constructionRule.hasPointer()) {
-            int value = Short.toUnsignedInt(input.getShort(dataFieldStart + 1));
-            require(value == NO_BOUNDARY || value < getDataZoneLength(), "TFDF pointer is outside the data zone");
+            int value = Short.toUnsignedInt(ByteBuffer.wrap(tfdf).getShort(offset + 1));
+            require(value == NO_BOUNDARY || value < dataZoneLength, "TFDF pointer is outside the data zone");
             pointer = OptionalInt.of(value);
         } else {
             pointer = OptionalInt.empty();
         }
         if (isIdleFrame()) {
             require(mapId == 0 && constructionRule == ConstructionRule.ACCESS_START
-                    && protocolIdentifier == IDLE_UPID && pointer.orElse(-1) == getDataZoneLength() - 1,
+                            && protocolIdentifier == IDLE_UPID && pointer.orElse(-1) == dataZoneLength - 1,
                     "Invalid Only Idle Data frame header");
         }
-        valid = !fecfPresent || Crc16Algorithm.getCrc16(frame, 0, frame.length - 2) == getFecf();
+    }
+
+    /** @return whether the wire frame carries SDLS security fields */
+    public boolean isSdlsProtected() { return configuration.isSdlsEnabled(); }
+
+    /**
+     * Verifies an SDLS frame and returns a view with a readable plaintext TFDF.
+     * Its frame bytes remain the original wire image, including the ciphertext, tag and FECF.
+     *
+     * @param association receiving security association selected for this frame's channel
+     * @return the authenticated frame view
+     * @throws IllegalStateException if the frame is not suitable for SDLS processing
+     * @throws IllegalArgumentException if the authenticated TFDF is malformed
+     * @throws UslpSecurityAssociation.VerificationException if SDLS verification fails
+     */
+    public UslpTransferFrame processSecurity(UslpSecurityAssociation.Receiver association)
+            throws UslpSecurityAssociation.VerificationException {
+        if (!isValid() || !isSdlsProtected() || association.isTruncated() != truncated) {
+            throw new IllegalStateException("Frame disagrees with the receiving SDLS association");
+        }
+        byte[] plaintext = association.processSecurity(frame, securityHeaderStart, dataFieldLength);
+        return new UslpTransferFrame(frame, configuration, plaintext);
     }
 
     /**
@@ -222,26 +258,77 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     @Override
     public long getVirtualChannelFrameCount() { return super.getVirtualChannelFrameCount(); }
 
-    /** @return the TFDF construction rule */
-    public ConstructionRule getConstructionRule() { return constructionRule; }
+    private void requireReadableDataField() {
+        if (constructionRule == null) {
+            throw new IllegalStateException("An SDLS-protected TFDF must be authenticated before reading it");
+        }
+    }
 
-    /** @return the five-bit USLP Protocol Identifier */
-    public int getProtocolIdentifier() { return protocolIdentifier; }
+    /**
+     * @return the TFDF construction rule
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public ConstructionRule getConstructionRule() {
+        requireReadableDataField();
+        return constructionRule;
+    }
 
-    /** @return the unsigned first-header or last-valid-octet pointer, empty for variable-length rules */
-    public OptionalInt getPointer() { return pointer; }
+    /**
+     * @return the five-bit USLP Protocol Identifier
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public int getProtocolIdentifier() {
+        requireReadableDataField();
+        return protocolIdentifier;
+    }
+
+    /**
+     * @return the unsigned first-header or last-valid-octet pointer, empty for variable-length rules
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public OptionalInt getPointer() {
+        requireReadableDataField();
+        return pointer;
+    }
 
     /** @return a copy of the Insert Zone, empty when absent */
-    public byte[] getInsertZoneCopy() { return Arrays.copyOfRange(frame, insertZoneStart, dataFieldStart); }
+    public byte[] getInsertZoneCopy() { return Arrays.copyOfRange(frame, insertZoneStart, securityHeaderStart); }
 
-    /** @return the zero-based start of the TFDZ within the frame */
-    public int getDataZoneStart() { return dataZoneStart; }
+    /**
+     * @return the zero-based start of the TFDZ within the frame
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public int getDataZoneStart() {
+        requireReadableDataField();
+        return dataZoneStart;
+    }
 
-    /** @return the TFDZ length in octets */
-    public int getDataZoneLength() { return dataFieldStart + dataFieldLength - dataZoneStart; }
+    /**
+     * @return the TFDZ length in octets
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public int getDataZoneLength() { return dataFieldStart + dataFieldLength - getDataZoneStart(); }
 
-    /** @return a copy of the TFDZ, including any transmitted idle fill */
-    public byte[] getDataZoneCopy() { return Arrays.copyOfRange(frame, dataZoneStart, dataZoneStart + getDataZoneLength()); }
+    /**
+     * @return a copy of the plaintext TFDF
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    @Override
+    public byte[] getDataFieldCopy() {
+        requireReadableDataField();
+        return plaintextDataField == null ? super.getDataFieldCopy() : plaintextDataField.clone();
+    }
+
+    /**
+     * @return a copy of the plaintext TFDZ, including any transmitted idle fill
+     * @throws IllegalStateException if the TFDF is still protected
+     */
+    public byte[] getDataZoneCopy() {
+        requireReadableDataField();
+        return plaintextDataField == null
+                ? Arrays.copyOfRange(frame, dataZoneStart, dataFieldStart + dataFieldLength)
+                : Arrays.copyOfRange(plaintextDataField, dataZoneStart - dataFieldStart, dataFieldLength);
+    }
 
     /** @return whether this frame uses the reserved Only Idle Data VC */
     @Override

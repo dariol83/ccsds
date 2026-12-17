@@ -18,6 +18,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
 
 import java.util.List;
 
@@ -186,6 +187,19 @@ public interface IVirtualChannelReceiverOutput {
      * @param octets the octets in transmission order
      */
     default void octetStreamDataExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame, byte[] octets) {
+        // None
+    }
+
+    /**
+     * Signals that SDLS rejected a frame. The receiver discards it before updating
+     * continuity or extracting user data. Subsequent authenticated frames can report a gap.
+     *
+     * @param vc the receiver that rejected the frame
+     * @param frame the received wire frame
+     * @param reason the verification failure
+     */
+    default void sdlsFrameRejected(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame,
+                                   UslpSecurityAssociation.Failure reason) {
         // None
     }
 
