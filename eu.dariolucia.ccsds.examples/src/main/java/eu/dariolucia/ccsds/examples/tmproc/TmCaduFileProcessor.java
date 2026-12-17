@@ -36,7 +36,7 @@ import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -136,9 +136,9 @@ public class TmCaduFileProcessor {
             // Configure the decoder
             channelDecoder.configure();
             // Then allocate the virtual channel objects (from 0 to 7)
-            TmReceiverVirtualChannel[] virtualChannels = new TmReceiverVirtualChannel[8];
+            TmVirtualChannelReceiver[] virtualChannels = new TmVirtualChannelReceiver[8];
             for (int i = 0; i < virtualChannels.length; ++i) {
-                virtualChannels[i] = new TmReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+                virtualChannels[i] = new TmVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
             }
             VirtualChannelReceiverDemux masterChannelDemuxer = new VirtualChannelReceiverDemux(virtualChannels);
             // Then prepare the packet identifier and decoder, if definition file is provided: for identification use only the type 'TM'

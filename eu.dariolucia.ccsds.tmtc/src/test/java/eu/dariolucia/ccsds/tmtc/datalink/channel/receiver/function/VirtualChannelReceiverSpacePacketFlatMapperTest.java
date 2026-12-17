@@ -21,7 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
@@ -37,7 +37,7 @@ class VirtualChannelReceiverSpacePacketFlatMapperTest {
     @Test
     public void testTmVc0SpacePacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Create a space packet extractor function on the virtual channel (frame -> list of space packets)
         VirtualChannelReceiverSpacePacketMapper<TmTransferFrame> packetMapper = new VirtualChannelReceiverSpacePacketMapper<>(vc0);
         // Create a flat mapper, to be used for stream processing (frame -> stream of space packets

@@ -21,7 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.CltuRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -129,7 +129,7 @@ public class TcCltuTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, TcTransferFrame ttf) {
-        TcReceiverVirtualChannel vc = new TcReceiverVirtualChannel(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        TcVirtualChannelReceiver vc = new TcVirtualChannelReceiver(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {

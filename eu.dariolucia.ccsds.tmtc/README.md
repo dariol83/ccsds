@@ -240,10 +240,10 @@ Objective: extract the space packets from the transfer frames.
     channelDecoder.configure();
     
     // Then the virtual channel objects (from 0 to 7)
-    TmReceiverVirtualChannel[] virtualChannels = new TmReceiverVirtualChannel[8];
+    TmVirtualChannelReceiver[] virtualChannels = new TmVirtualChannelReceiver[8];
     for(int i = 0; i < virtualChannels.length; ++i) {
         // Packet mode - i.e. packet extraction - requested
-        virtualChannels[i] = new TmReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+        virtualChannels[i] = new TmVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
     }
     
     // Then the object that routes the TM frame to the correct VC object

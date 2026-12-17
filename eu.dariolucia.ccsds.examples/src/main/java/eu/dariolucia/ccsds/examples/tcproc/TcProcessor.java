@@ -34,7 +34,7 @@ import eu.dariolucia.ccsds.tmtc.coding.reader.SyncMarkerVariableLengthChannelRea
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
@@ -165,9 +165,9 @@ public class TcProcessor {
         channelDecoder.configure();
 
         // Create the 8 VCs (0..7) for TC reception (assuming CLTU or frame transmission)
-        TcReceiverVirtualChannel[] tcVcs = new TcReceiverVirtualChannel[8];
+        TcVirtualChannelReceiver[] tcVcs = new TcVirtualChannelReceiver[8];
         for(int i = 0; i < 8; ++i) {
-            tcVcs[i] = new TcReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+            tcVcs[i] = new TcVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
         }
 
         // Create the demuxer

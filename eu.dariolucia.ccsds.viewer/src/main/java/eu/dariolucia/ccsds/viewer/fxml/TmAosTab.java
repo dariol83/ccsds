@@ -22,9 +22,9 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.TmRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -188,7 +188,7 @@ public class TmAosTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, AosTransferFrame aosf) {
-        AosReceiverVirtualChannel vc = new AosReceiverVirtualChannel(aosf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        AosVirtualChannelReceiver vc = new AosVirtualChannelReceiver(aosf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
@@ -199,7 +199,7 @@ public class TmAosTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, TmTransferFrame ttf) {
-        TmReceiverVirtualChannel vc = new TmReceiverVirtualChannel(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        TmVirtualChannelReceiver vc = new TmVirtualChannelReceiver(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {

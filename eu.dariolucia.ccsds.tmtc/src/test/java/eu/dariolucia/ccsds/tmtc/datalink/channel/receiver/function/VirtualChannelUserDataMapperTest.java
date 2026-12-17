@@ -21,7 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ class VirtualChannelUserDataMapperTest {
 	@Test
 	public void testTmVc0Data() {
 		// Create a virtual channel for VC0
-		TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.DATA, true);
+		TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.DATA, true);
 		// Create a space packet extractor function on the virtual channel (frame -> list of space packets)
 		VirtualChannelReceiverUserDataMapper<TmTransferFrame> dataMapper = new VirtualChannelReceiverUserDataMapper<>(vc0);
 		// Build the reader

@@ -24,9 +24,9 @@ import java.util.Arrays;
 /**
  * Virtual channel for the reception and processing of AOS frames.
  */
-public class AosReceiverVirtualChannel extends AbstractTmTcAosVirtualChannelReceiver<AosTransferFrame> {
+public class AosVirtualChannelReceiver extends AbstractTmTcAosVirtualChannelReceiver<AosTransferFrame> {
 
-    public AosReceiverVirtualChannel(int virtualChannelId, VirtualChannelAccessMode mode, boolean throwExceptionOnVcViolation) {
+    public AosVirtualChannelReceiver(int virtualChannelId, VirtualChannelAccessMode mode, boolean throwExceptionOnVcViolation) {
         super(virtualChannelId, mode, throwExceptionOnVcViolation);
     }
 

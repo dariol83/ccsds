@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class TcReceiverVirtualChannelTest {
+class TcVirtualChannelReceiverTest {
 
     private static final String FILE_TC1 = "dumpFile_tc_plain_1.hex";
     private static final String FILE_TC1_ENC = "dumpFile_tc_1_encapsulation.hex";
@@ -38,7 +38,7 @@ class TcReceiverVirtualChannelTest {
     @Test
     public void testTcVc0SpacePacket() {
         // Create a virtual channel for VC0
-        TcReceiverVirtualChannel vc0 = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TcVirtualChannelReceiver vc0 = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         assertEquals(256, vc0.getVcFrameCounterModulo());
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
@@ -93,7 +93,7 @@ class TcReceiverVirtualChannelTest {
     @Test
     public void testTcVc0EncapsulationPacket() {
         // Create a virtual channel for VC0
-        TcReceiverVirtualChannel vc0 = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        TcVirtualChannelReceiver vc0 = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         assertEquals(256, vc0.getVcFrameCounterModulo());
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();

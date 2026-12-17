@@ -38,11 +38,11 @@ class EncapsulationPacketFragmentedHeaderTest {
         assertAll("TM/AOS headers fragmented over small packet data fields",
                 () -> verifyFragments(new TmVirtualChannelSender(1, 0,
                                 VirtualChannelAccessMode.ENCAPSULATION, true, 10, () -> 0, null),
-                        new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
+                        new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         TmTransferFrame.class),
                 () -> verifyFragments(new AosVirtualChannelSender(1, 0,
                                 VirtualChannelAccessMode.ENCAPSULATION, true, 12, null),
-                        new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
+                        new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         AosTransferFrame.class));
     }
 

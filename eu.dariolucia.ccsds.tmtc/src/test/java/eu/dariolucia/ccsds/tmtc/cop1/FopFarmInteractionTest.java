@@ -23,7 +23,7 @@ import eu.dariolucia.ccsds.tmtc.cop1.fop.util.BcFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util.TransferFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
@@ -52,7 +52,7 @@ class FopFarmInteractionTest {
 
         // Allocate reception side
         List<SpacePacket> sink = new CopyOnWriteArrayList<>();
-        TcReceiverVirtualChannel receiverVirtualChannel = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, false);
+        TcVirtualChannelReceiver receiverVirtualChannel = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, false);
         receiverVirtualChannel.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {

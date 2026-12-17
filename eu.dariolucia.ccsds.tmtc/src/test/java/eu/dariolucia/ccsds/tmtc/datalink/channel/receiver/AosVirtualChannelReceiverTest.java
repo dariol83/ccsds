@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class AosReceiverVirtualChannelTest {
+class AosVirtualChannelReceiverTest {
 
     private static final String FILE_TM1 = "dumpFile_aos_1.hex";
     private static final String FILE_TM1_ENCAPSULATION = "dumpFile_aos_1_encapsulation.hex";
@@ -68,7 +68,7 @@ class AosReceiverVirtualChannelTest {
         senderVc.dispatch(builder.build());
 
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -116,7 +116,7 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0SpacePacket() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -170,7 +170,7 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0Gap() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -226,9 +226,9 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosBitstream() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.BITSTREAM, true);
-        AosReceiverVirtualChannel vc1 = new AosReceiverVirtualChannel(1, VirtualChannelAccessMode.BITSTREAM, true);
-        AosReceiverVirtualChannel vc63 = new AosReceiverVirtualChannel(63, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc1 = new AosVirtualChannelReceiver(1, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc63 = new AosVirtualChannelReceiver(63, VirtualChannelAccessMode.BITSTREAM, true);
         // Subscribe a collector
         final AtomicInteger frameCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
@@ -295,7 +295,7 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0EncapsulationPacket() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();

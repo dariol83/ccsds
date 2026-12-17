@@ -49,12 +49,12 @@ class SpacePacketBoundaryTest {
                         if (aos) {
                             verifyLayout(new AosVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 8, null),
-                                    new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
+                                    new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true),
                                     AosTransferFrame.class, available, skipFrame);
                         } else {
                             verifyLayout(new TmVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 6, () -> 0, null),
-                                    new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
+                                    new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true),
                                     TmTransferFrame.class, available, skipFrame);
                         }
                     }));

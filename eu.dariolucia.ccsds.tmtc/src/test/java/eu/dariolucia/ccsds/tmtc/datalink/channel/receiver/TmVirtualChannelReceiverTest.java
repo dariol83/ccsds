@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.fail;
 
-class TmReceiverVirtualChannelTest {
+class TmVirtualChannelReceiverTest {
 
     private static String FILE_TM1 = "dumpFile_tm_1.hex";
     private static String FILE_TM2 = "dumpFile_tm_segmentation_bug.hex";
@@ -51,7 +51,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc0SpacePacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         assertEquals(VirtualChannelAccessMode.PACKET, vc0.getReceiverMode());
         assertEquals(-1, vc0.getCurrentVcSequenceCounter());
         // Subscribe a packet collector
@@ -109,7 +109,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc7SpacePacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc7 = new TmReceiverVirtualChannel(7, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc7 = new TmVirtualChannelReceiver(7, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -170,7 +170,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmSegmentationSpacePacket() {
         // Create a virtual channel for VC1
-        TmReceiverVirtualChannel vc1 = new TmReceiverVirtualChannel(1, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc1 = new TmVirtualChannelReceiver(1, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         vc1.register(new IVirtualChannelReceiverOutput() {
@@ -214,9 +214,9 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmUserData() {
         // Create a virtual channel for VC0, 1, 7
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.DATA, true);
-        TmReceiverVirtualChannel vc1 = new TmReceiverVirtualChannel(1, VirtualChannelAccessMode.DATA, true);
-        TmReceiverVirtualChannel vc7 = new TmReceiverVirtualChannel(7, VirtualChannelAccessMode.DATA, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.DATA, true);
+        TmVirtualChannelReceiver vc1 = new TmVirtualChannelReceiver(1, VirtualChannelAccessMode.DATA, true);
+        TmVirtualChannelReceiver vc7 = new TmVirtualChannelReceiver(7, VirtualChannelAccessMode.DATA, true);
         // Subscribe a collector
         final AtomicInteger frameCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
@@ -283,7 +283,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmSegmentationMixedSpacePacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         vc0.register(new IVirtualChannelReceiverOutput() {
@@ -327,7 +327,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmSegmentationMissingOneFrame() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -383,7 +383,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmSegmentationSilentDrop() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -439,7 +439,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmLargePacketSegmentedStart() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -499,7 +499,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc0EncapsulationPacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         assertEquals(VirtualChannelAccessMode.ENCAPSULATION, vc0.getReceiverMode());
         assertEquals(-1, vc0.getCurrentVcSequenceCounter());
         // Subscribe a packet collector
@@ -621,7 +621,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc0EncapsulationPacketGap() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         assertEquals(VirtualChannelAccessMode.ENCAPSULATION, vc0.getReceiverMode());
         assertEquals(-1, vc0.getCurrentVcSequenceCounter());
         // Subscribe a packet collector
@@ -662,7 +662,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc0SpacePacketGap() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         AtomicInteger badPacketsCounter = new AtomicInteger(0);
@@ -703,7 +703,7 @@ class TmReceiverVirtualChannelTest {
     @Test
     public void testTmVc0EncapsulationPacketGap2() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         AtomicInteger badPacketsCounter = new AtomicInteger(0);
