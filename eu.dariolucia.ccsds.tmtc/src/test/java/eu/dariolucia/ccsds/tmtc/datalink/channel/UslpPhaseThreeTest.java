@@ -23,6 +23,7 @@ import eu.dariolucia.ccsds.tmtc.coding.UslpFrameBatch;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TransferFrameReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.UslpVirtualChannelReceiver.Service;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
@@ -209,7 +210,7 @@ class UslpPhaseThreeTest {
         assertArrayEquals(StringUtil.toByteArray("FFFFFFFF6DB6D861451F"), first.getDataZoneCopy());
         assertArrayEquals(StringUtil.toByteArray("11F19716723CBE7E00B1"), second.getDataZoneCopy());
 
-        UslpFrameServices services = new UslpFrameServices();
+        TransferFrameReceiver<UslpTransferFrame> services = new TransferFrameReceiver<>();
         List<UslpTransferFrame> delivered = new ArrayList<>();
         services.registerMasterChannel(SCID, delivered::add);
         List<byte[]> inserts = new ArrayList<>();
@@ -225,7 +226,7 @@ class UslpPhaseThreeTest {
                 .setSequence(false, false, 0).setInsertZone(new byte[2]).setOcf(new byte[4]).setDataZone(ACCESS_START, 5, 2, payload(10)).build();
         byte[] draft = formatted.getFrameCopy();
         Arrays.fill(draft, draft.length - 2, draft.length, (byte) 0);
-        UslpTransferFrame completed = UslpFrameServices.completeVirtualChannelFrame(draft, profile, insert, ocf);
+        UslpTransferFrame completed = UslpTransferFrameBuilder.completeVirtualChannelFrame(draft, profile, insert, ocf);
         assertTrue(completed.isValid());
         services.accept(completed);
         services.accept(new UslpTransferFrame(draft, profile));
@@ -235,10 +236,10 @@ class UslpPhaseThreeTest {
         assertEquals(2, inserts.size());
         assertThrows(IllegalArgumentException.class, () -> services.registerVirtualChannel(SCID, VCID, delivered::add));
 
-        UslpFrameServices vcServices = new UslpFrameServices();
+        TransferFrameReceiver<UslpTransferFrame> vcServices = new TransferFrameReceiver<>();
         List<UslpTransferFrame> vcFrames = new ArrayList<>();
         vcServices.registerVirtualChannel(SCID, VCID, vcFrames::add);
-        UslpTransferFrame mcf = UslpFrameServices.completeMasterChannelFrame(completed.getFrame(), profile, new byte[]{8, 9});
+        UslpTransferFrame mcf = UslpTransferFrameBuilder.completeMasterChannelFrame(completed.getFrame(), profile, new byte[]{8, 9});
         vcServices.accept(mcf);
         assertEquals(List.of(mcf), vcFrames);
         assertArrayEquals(ocf, mcf.getOcfCopy());
@@ -260,7 +261,7 @@ class UslpPhaseThreeTest {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 30, 0, true, OPTIONAL, 1, 1);
         UslpTransferFrame draft = sender(profile).sendVcAccess(new byte[]{1, 2}, false, EMPTY, null).get(0);
         byte[] ocf = {1, 2, 3, 4};
-        UslpTransferFrame completed = UslpFrameServices.completeVirtualChannelFrame(draft.getFrame(), profile, EMPTY, ocf);
+        UslpTransferFrame completed = UslpTransferFrameBuilder.completeVirtualChannelFrame(draft.getFrame(), profile, EMPTY, ocf);
         assertEquals(draft.getLength() + 4, completed.getLength());
         assertArrayEquals(draft.getDataZoneCopy(), completed.getDataZoneCopy());
         assertArrayEquals(ocf, completed.getOcfCopy());

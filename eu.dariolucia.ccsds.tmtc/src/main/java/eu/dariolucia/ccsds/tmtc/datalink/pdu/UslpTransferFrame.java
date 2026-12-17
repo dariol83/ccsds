@@ -291,7 +291,12 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
         return pointer;
     }
 
+    /** @return the Insert Zone length in octets, or zero when absent */
+    @Override
+    public int getInsertZoneLength() { return securityHeaderStart - insertZoneStart; }
+
     /** @return a copy of the Insert Zone, empty when absent */
+    @Override
     public byte[] getInsertZoneCopy() { return Arrays.copyOfRange(frame, insertZoneStart, securityHeaderStart); }
 
     /**

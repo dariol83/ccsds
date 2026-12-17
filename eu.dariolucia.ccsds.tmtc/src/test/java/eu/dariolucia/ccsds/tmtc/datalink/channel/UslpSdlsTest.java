@@ -94,7 +94,7 @@ class UslpSdlsTest {
         // Insert and OCF can be finalized after ApplySecurity. The FECF covers the new bytes.
         byte[] newInsert = hex("AABB");
         byte[] newOcf = hex("CCDD0001");
-        UslpTransferFrame completed = UslpFrameServices.completeVirtualChannelFrame(FIXED_VECTOR, FIXED, newInsert, newOcf);
+        UslpTransferFrame completed = UslpTransferFrameBuilder.completeVirtualChannelFrame(FIXED_VECTOR, FIXED, newInsert, newOcf);
         assertTrue(completed.isValid());
         assertArrayEquals(newInsert, completed.getInsertZoneCopy());
         assertArrayEquals(newOcf, completed.getOcfCopy());
@@ -107,7 +107,7 @@ class UslpSdlsTest {
                 .setAddress(SCID, false, VCID, 3).setSequence(false, false, 0x7E)
                 .setDataZone(UNSEGMENTED, 5, -1, hex("040506")).build();
         assertArrayEquals(VARIABLE_VECTOR, sent.getFrame());
-        UslpTransferFrame completed = UslpFrameServices.completeVirtualChannelFrame(VARIABLE_VECTOR, VARIABLE, EMPTY,
+        UslpTransferFrame completed = UslpTransferFrameBuilder.completeVirtualChannelFrame(VARIABLE_VECTOR, VARIABLE, EMPTY,
                 hex("12345678"));
         assertTrue(completed.isValid());
         assertEquals(sent.getLength() + 4, completed.getLength());

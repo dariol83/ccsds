@@ -317,6 +317,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
      *
      * @return the length of the Transfer Frame Insert Zone field
      */
+    @Override
     public int getInsertZoneLength() {
         return transferFrameInsertZoneLength;
     }
@@ -473,6 +474,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * @return a copy of the insert zone
      * @throws IllegalStateException if the frame has no insert zone
      */
+    @Override
     public byte[] getInsertZoneCopy() {
         if(transferFrameInsertZoneLength > 0) {
             int startIdx = frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_LENGTH + AOS_PRIMARY_HEADER_FHEC_LENGTH : AOS_PRIMARY_HEADER_LENGTH;

@@ -247,6 +247,23 @@ public abstract class AbstractTransferFrame extends AnnotatedObject {
     }
 
     /**
+     * @return the Insert Zone length in octets, or zero when absent
+     */
+    public int getInsertZoneLength() {
+        return 0;
+    }
+
+    /**
+     * Returns a copy of the Insert Zone. Check {@link #getInsertZoneLength()} for presence.
+     *
+     * @return the Insert Zone bytes
+     * @throws IllegalStateException if the frame format does not provide an Insert Zone
+     */
+    public byte[] getInsertZoneCopy() {
+        throw new IllegalStateException("Cannot return copy of Insert Zone, Insert Zone not present");
+    }
+
+    /**
      * This method returns a copy of the frame data field.
      *
      * @return the frame data field (copy)

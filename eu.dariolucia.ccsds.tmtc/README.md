@@ -137,11 +137,10 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
 
 ### USLP frame services, idle frames, and coding batches
 
-- `UslpFrameServices` routes validated frames to Master Channel Frame or
-  Virtual Channel Frame consumers and extracts Insert and OCF SDUs. Its
-  completion methods apply managed fields and calculate the FECF for external
-  frame submissions. Reserve the managed Insert Zone and any required OCF
-  in fixed-length submissions.
+- `UslpTransferFrameBuilder.completeMasterChannelFrame` and
+  `completeVirtualChannelFrame` apply managed fields and calculate the FECF for
+  external frame submissions. Reserve the managed Insert Zone and any required
+  OCF in fixed-length submissions.
 - Configure a fixed-length `UslpVirtualChannelSender` on VC 63 and call
   `dispatchIdle` when the physical channel scheduler needs an Only Idle Data
   frame. Frames are published on MAP zero through `IVirtualChannelSenderOutput`.
@@ -205,6 +204,22 @@ frames or reserve it in advance. Restore receive state after restart to
 preserve replay protection. Reprovision the association before its IV space
 is exhausted, including before the transmitted 32-bit counter wraps for
 Annex D.
+
+### Frame-level reception
+
+`TransferFrameReceiver<F>` accepts decoded TM, TC, AOS, or USLP frames. Use one
+instance per frame type and physical link direction. Register a whole-frame
+consumer for a spacecraft with `registerMasterChannel`, or register individual
+VC consumers with `registerVirtualChannel`. A VC consumer can be an
+`AbstractVirtualChannelReceiver<F>` for payload extraction. Registration on one
+master channel is exclusive between those two modes.
+
+The receiver checks frame validity and delivers any registered Insert Zone and
+OCF indications before routing. Idle frames can still deliver those fields.
+Insert Zone indications apply to AOS and USLP frames with an Insert Zone. OCF
+indications apply to TM, AOS, and USLP frames with an OCF. Applications can
+continue to use `VirtualChannelReceiverDemux` for routing by VC ID on a single
+master channel.
 
 ### Common virtual-channel receiver
 

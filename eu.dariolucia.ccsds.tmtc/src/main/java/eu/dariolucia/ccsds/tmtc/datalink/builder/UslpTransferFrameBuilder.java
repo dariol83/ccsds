@@ -24,6 +24,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -180,6 +181,70 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
         output.put(dataZone);
         protectDataField(output, securityHeaderStart, securityHeaderLength);
         return new UslpTransferFrame(output.array(), configuration);
+    }
+
+    /**
+     * Completes an externally formatted Master Channel Frame Service SDU.
+     * The submitted frame's own OCF is preserved.
+     *
+     * @param frameData the formatted frame with managed fields reserved
+     * @param profile the managed wire configuration
+     * @param insertZone Insert Service bytes, empty when absent
+     * @return the completed frame
+     */
+    public static UslpTransferFrame completeMasterChannelFrame(byte[] frameData, UslpFrameConfiguration profile,
+                                                              byte[] insertZone) {
+        return completeSubmittedFrame(frameData, profile, insertZone, null);
+    }
+
+    /**
+     * Completes an externally formatted Virtual Channel Frame Service SDU.
+     * Fixed-length submissions reserve any required OCF in the frame. An optional
+     * OCF can be appended to a variable-length submission if it fits.
+     *
+     * @param frameData the formatted frame with managed fields reserved
+     * @param profile the managed wire configuration
+     * @param insertZone Insert Service bytes, empty when absent
+     * @param ocf OCF Service bytes to insert, or null to retain the submitted OCF
+     * @return the completed frame
+     */
+    public static UslpTransferFrame completeVirtualChannelFrame(byte[] frameData, UslpFrameConfiguration profile,
+                                                               byte[] insertZone, byte[] ocf) {
+        return completeSubmittedFrame(frameData, profile, insertZone, ocf);
+    }
+
+    private static UslpTransferFrame completeSubmittedFrame(byte[] frameData, UslpFrameConfiguration profile,
+                                                            byte[] insertZone, byte[] ocf) {
+        UslpTransferFrame submitted = new UslpTransferFrame(frameData, profile);
+        int insertLength = submitted.getInsertZoneLength();
+        if (insertZone.length != insertLength
+                || (ocf != null && (ocf.length != 4 || profile.getOcfPolicy() == UslpFrameConfiguration.OcfPolicy.FORBIDDEN
+                || submitted.isTruncated()))) {
+            throw new IllegalArgumentException("USLP frame service fields disagree with the managed format");
+        }
+        boolean appendOcf = ocf != null && !submitted.isOcfPresent();
+        int length = frameData.length + (appendOcf ? 4 : 0);
+        if (length > profile.getFrameLengthLimit()) {
+            throw new IllegalArgumentException("USLP frame service output exceeds the managed length");
+        }
+        byte[] completed = Arrays.copyOf(frameData, length);
+        int insertStart = submitted.getDataFieldStart() - profile.getSecurityHeaderLength(submitted.isTruncated())
+                - insertZone.length;
+        System.arraycopy(insertZone, 0, completed, insertStart, insertZone.length);
+        if (appendOcf) {
+            completed[4] = (byte) ((length - 1) >>> 8);
+            completed[5] = (byte) (length - 1);
+            completed[6] |= 8;
+        }
+        if (ocf != null) {
+            System.arraycopy(ocf, 0, completed, length - 4 - (submitted.isFecfPresent() ? 2 : 0), 4);
+        }
+        if (submitted.isFecfPresent()) {
+            short crc = Crc16Algorithm.getCrc16(completed, 0, length - 2);
+            completed[length - 2] = (byte) (crc >>> 8);
+            completed[length - 1] = (byte) crc;
+        }
+        return new UslpTransferFrame(completed, profile);
     }
 
     private int address() {
