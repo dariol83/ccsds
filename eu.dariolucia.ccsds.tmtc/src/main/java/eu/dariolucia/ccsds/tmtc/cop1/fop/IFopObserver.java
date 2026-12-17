@@ -16,6 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.fop;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 
 /**
@@ -30,7 +31,22 @@ public interface IFopObserver {
      * @param status the TC frame status
      * @param frame the TC frame
      */
-    void transferNotification(FopEngine engine, FopOperationStatus status, TcTransferFrame frame);
+    default void transferNotification(FopEngine engine, FopOperationStatus status, TcTransferFrame frame) {
+        // None
+    }
+
+    /**
+     * Reports transfer status for a frame handled by the FOP, including non-TC frames.
+     *
+     * @param engine the reporting FOP
+     * @param status transfer operation status
+     * @param frame the affected transfer frame
+     */
+    default void transferNotification(FopEngine engine, FopOperationStatus status, AbstractCop1TransferFrame frame) {
+        if (frame instanceof TcTransferFrame) {
+            transferNotification(engine, status, (TcTransferFrame) frame);
+        }
+    }
 
     /**
      * Notify that the reported directive, identified by the tag, reached the reported status.

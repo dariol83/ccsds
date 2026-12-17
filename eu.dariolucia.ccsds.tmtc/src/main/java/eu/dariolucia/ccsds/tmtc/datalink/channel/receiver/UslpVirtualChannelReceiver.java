@@ -17,6 +17,9 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
+import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmEngine;
+import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmState;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
@@ -58,6 +61,8 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     private final UslpSecurityAssociation.Receiver truncatedSecurity;
     private final Service[] services = new Service[16];
     private final Assembly[] assemblies = {new Assembly(), new Assembly()};
+    private FarmEngine farm;
+    private long adSequenceEpoch;
 
     /**
      * Creates a receiver for use with the common packet listeners.
@@ -140,6 +145,44 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     }
 
     /**
+     * Enables COP-1 reception on this VC. Submit decoded wire frames to
+     * {@link #processFrame(UslpTransferFrame)} and use the FARM's CLCW for
+     * reporting. Accepted user data proceeds through SDLS and normal extraction.
+     * Configure this endpoint before delivering any frames and dispose the FARM
+     * when the endpoint is retired.
+     *
+     * @param configuration managed frame configuration with COP-1 enabled
+     * @param retransmissionAllowed whether the FARM allows retransmission
+     * @param bufferSize capacity of the FARM delivery buffer
+     * @param windowWidth width of the FARM sliding window
+     * @param initialState initial FARM state, or null for lockout
+     * @param initialSequence initial receive sequence number, from 0 to 255
+     * @return the configured FARM and CLCW provider
+     * @throws IllegalArgumentException if the profile or sequence does not support COP-1
+     * @throws IllegalStateException if a FARM is already configured
+     */
+    public FarmEngine enableCop1(UslpFrameConfiguration configuration, boolean retransmissionAllowed,
+                                 int bufferSize, int windowWidth, FarmState initialState, int initialSequence) {
+        if (farm != null) {
+            throw new IllegalStateException("USLP VC already has a FARM");
+        }
+        if (!configuration.isCop1Enabled() || initialSequence < 0 || initialSequence > 255) {
+            throw new IllegalArgumentException("USLP FARM requires a COP-1 profile and an 8-bit initial sequence");
+        }
+        boolean truncatedSdls = configuration.isSdlsEnabled() && configuration.getTruncatedFrameLength() != 0;
+        if (configuration.isSdlsEnabled() != (security != null) || truncatedSdls != (truncatedSecurity != null)) {
+            throw new IllegalArgumentException("Receiving security associations disagree with the COP-1 profile");
+        }
+        farm = FarmEngine.forFrames(UslpTransferFrame.class, getVirtualChannelId(),
+                frame -> matchesChannel(frame) && frame.isCop1Enabled()
+                        && (frame.isTruncated() ? frame.getLength() == configuration.getTruncatedFrameLength()
+                        : frame.getFrameCountLength() == configuration.getFrameCountLength(frame.isExpedited()))
+                        && frame.isSdlsProtected() == (configuration.isSdlsEnabled() && !frame.isProtocolControlCommand()),
+                this::processAcceptedFrame, retransmissionAllowed, bufferSize, windowWidth, initialState, initialSequence);
+        return farm;
+    }
+
+    /**
      * Processes one frame. Invalid frames and idle packets are ignored. When an
      * incomplete packet has a known length, it is emitted with false quality,
      * a zero-filled unread tail, and a {@link PacketGap} of unknown length.
@@ -150,17 +193,29 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     @Override
     public void processFrame(UslpTransferFrame frame) {
-        if (!frame.isValid() || frame.getSpacecraftId() != spacecraftId || frame.isDestination() != destination
-                || frame.getVirtualChannelId() != getVirtualChannelId()) {
+        if (!matchesChannel(frame) || frame.isCop1Enabled() != (farm != null)) {
             return;
         }
+        if (farm != null) {
+            farm.frameArrived(frame);
+        } else {
+            processAcceptedFrame(frame);
+        }
+    }
+
+    private boolean matchesChannel(UslpTransferFrame frame) {
+        return frame.isValid() && frame.getSpacecraftId() == spacecraftId && frame.isDestination() == destination
+                && frame.getVirtualChannelId() == getVirtualChannelId();
+    }
+
+    private void processAcceptedFrame(UslpTransferFrame frame) {
         UslpSecurityAssociation.Receiver association = frame.isTruncated() ? truncatedSecurity : security;
         if (frame.isSdlsProtected() != (security != null) || (frame.isSdlsProtected() && association == null)) {
             rejectSecurity(frame, UslpSecurityAssociation.Failure.SECURITY_POLICY);
             return;
         }
         if (association == null) {
-            extract(frame);
+            extract(frame, frame);
             return;
         }
         UslpTransferFrame authenticated;
@@ -173,14 +228,14 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
             rejectSecurity(frame, UslpSecurityAssociation.Failure.INVALID_DATA_FIELD);
             return;
         }
-        extract(authenticated);
+        extract(authenticated, frame);
     }
 
     private void rejectSecurity(UslpTransferFrame frame, UslpSecurityAssociation.Failure failure) {
         notifyListeners(o -> o.sdlsFrameRejected(this, frame, failure));
     }
 
-    private void extract(UslpTransferFrame frame) {
+    private void extract(UslpTransferFrame frame, UslpTransferFrame received) {
         Assembly state = assemblies[frame.isExpedited() ? 1 : 0];
         Service service = services[frame.getMapId()];
         if (frame.isTruncated()) {
@@ -190,13 +245,20 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         int width = frame.getFrameCountLength();
         long count = frame.getVirtualChannelFrameCount();
         long mask = (1L << (8 * width)) - 1;
-        if (width > 0 && state.width == width && count == state.lastCount) {
+        boolean cop1Ad = frame.isCop1Enabled() && !frame.isExpedited();
+        boolean sequenceReset = false;
+        if (cop1Ad) {
+            Object value = received.getAnnotationValue(FarmEngine.ANNOTATION_SEQUENCE_EPOCH);
+            long epoch = value == null ? 0 : (Long) value;
+            sequenceReset = epoch != adSequenceEpoch;
+            adSequenceEpoch = epoch;
+        } else if (width > 0 && state.width == width && count == state.lastCount) {
             return; // A repeated frame has already been processed.
         }
         notifyTransferFrameReceived(frame);
         ConstructionRule rule = frame.getConstructionRule();
         boolean fixed = rule.hasPointer();
-        long expectedCount = width > 0 && state.width == width && state.lastCount >= 0
+        long expectedCount = !sequenceReset && width > 0 && state.width == width && state.lastCount >= 0
                 ? (state.lastCount + 1) & mask : -1;
         long missingFrames = expectedCount >= 0 ? (count - expectedCount) & mask : -1;
         Reception reception = new Reception(expectedCount, count, missingFrames);

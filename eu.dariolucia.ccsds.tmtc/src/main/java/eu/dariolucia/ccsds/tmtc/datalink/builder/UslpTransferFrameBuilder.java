@@ -184,6 +184,41 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
     }
 
     /**
+     * Builds a USLP Type-BC Unlock command using the address and managed fields of this builder.
+     *
+     * @return the COP-1 control frame
+     */
+    public UslpTransferFrame buildCop1Unlock() {
+        return buildCop1Command(new byte[]{0});
+    }
+
+    /**
+     * Builds a USLP Type-BC Set V(R) command using the address and managed fields of this builder.
+     *
+     * @param sequence next expected sequence number, from 0 to 255
+     * @return the COP-1 control frame
+     */
+    public UslpTransferFrame buildCop1SetVr(int sequence) {
+        if (sequence < 0 || sequence > 255) {
+            throw new IllegalArgumentException("COP-1 V(R) must fit one octet");
+        }
+        return buildCop1Command(new byte[]{(byte) 0x82, 0, (byte) sequence});
+    }
+
+    private UslpTransferFrame buildCop1Command(byte[] command) {
+        if (!configuration.isCop1Enabled() || vcId == 63) {
+            throw new IllegalStateException("COP-1 commands require a managed USLP user VC");
+        }
+        setSequence(true, true, configuration.getFrameCountLength(true) == 0 ? -1 : 0);
+        if (configuration.isFixedLength()) {
+            int zoneLength = configuration.getFrameLengthLimit() - overhead();
+            return setDataZone(ConstructionRule.ACCESS_START, UslpTransferFrame.COP1_CONTROL_UPID,
+                    command.length - 1, Arrays.copyOf(command, zoneLength)).build();
+        }
+        return setDataZone(ConstructionRule.UNSEGMENTED, UslpTransferFrame.COP1_CONTROL_UPID, -1, command).build();
+    }
+
+    /**
      * Completes an externally formatted Master Channel Frame Service SDU.
      * The submitted frame's own OCF is preserved.
      *
@@ -228,8 +263,8 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
             throw new IllegalArgumentException("USLP frame service output exceeds the managed length");
         }
         byte[] completed = Arrays.copyOf(frameData, length);
-        int insertStart = submitted.getDataFieldStart() - profile.getSecurityHeaderLength(submitted.isTruncated())
-                - insertZone.length;
+        int securityHeaderLength = submitted.isSdlsProtected() ? profile.getSecurityHeaderLength(submitted.isTruncated()) : 0;
+        int insertStart = submitted.getDataFieldStart() - securityHeaderLength - insertZone.length;
         System.arraycopy(insertZone, 0, completed, insertStart, insertZone.length);
         if (appendOcf) {
             completed[4] = (byte) ((length - 1) >>> 8);
@@ -257,7 +292,11 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
                 + (configuration.isFixedLength() ? 3 : 1)
                 + (ocf != null || configuration.getOcfPolicy() == UslpFrameConfiguration.OcfPolicy.REQUIRED ? 4 : 0)
                 + (configuration.isFecfPresent() ? 2 : 0)
-                + configuration.getSecurityHeaderLength(false) + configuration.getSecurityTrailerLength();
+                + (isCop1Control() ? 0 : configuration.getSecurityHeaderLength(false) + configuration.getSecurityTrailerLength());
+    }
+
+    private boolean isCop1Control() {
+        return configuration.isCop1Enabled() && protocolControlCommand;
     }
 
     /** @return data-zone capacity remaining after the supplied contents */
@@ -306,7 +345,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
         }
         output.put(insertZone);
         int securityHeaderStart = output.position();
-        int securityHeaderLength = configuration.getSecurityHeaderLength(false);
+        int securityHeaderLength = isCop1Control() ? 0 : configuration.getSecurityHeaderLength(false);
         output.position(securityHeaderStart + securityHeaderLength);
         output.put((byte) ((rule.getCode() << 5) | protocolIdentifier));
         if (rule.hasPointer()) {
@@ -324,6 +363,9 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
     }
 
     private void checkSecurity(boolean truncated) {
+        if (!truncated && isCop1Control()) {
+            return;
+        }
         if (configuration.isSdlsEnabled() != (security != null)
                 || (security != null && security.isTruncated() != truncated)) {
             throw new IllegalStateException("USLP frame requires a sending association matching its managed format");
@@ -334,7 +376,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
     }
 
     private void protectDataField(ByteBuffer output, int securityHeaderStart, int securityHeaderLength) {
-        if (security != null) {
+        if (securityHeaderLength != 0) {
             int dataLength = output.position() - securityHeaderStart - securityHeaderLength;
             security.applySecurity(output.array(), securityHeaderStart, dataLength);
             output.position(output.position() + configuration.getSecurityTrailerLength());

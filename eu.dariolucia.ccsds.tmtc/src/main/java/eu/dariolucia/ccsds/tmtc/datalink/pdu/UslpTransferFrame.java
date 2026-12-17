@@ -31,7 +31,7 @@ import java.util.OptionalInt;
  * Malformed frames are rejected, while an FECF mismatch is reported through {@link #isValid()}.
  * For SDLS frames, TFDF validation and access require {@link #processSecurity(UslpSecurityAssociation.Receiver)}.
  */
-public final class UslpTransferFrame extends AbstractTransferFrame {
+public final class UslpTransferFrame extends AbstractCop1TransferFrame {
 
     /** USLP four-bit transfer frame version number. */
     public static final int VERSION = 0xC;
@@ -68,6 +68,9 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     public static final int OCTET_STREAM_UPID = 4;
     /** UPID for Mission-specific Information-1 MAP or VC Access SDUs. */
     public static final int ACCESS_UPID = 5;
+
+    /** SANA UPID for COP-1 control commands. */
+    public static final int COP1_CONTROL_UPID = 1;
 
     private static final int ADDRESS_LENGTH = 4;
     private static final int BASE_HEADER_LENGTH = 7;
@@ -151,8 +154,8 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
         int trailerEnd = frame.length - (fecfPresent ? 2 : 0) - (ocfPresent ? 4 : 0);
         ocfStart = ocfPresent ? trailerEnd : -1;
         securityHeaderStart = insertZoneStart + (truncated ? 0 : configuration.getInsertZoneLength());
-        dataFieldStart = securityHeaderStart + configuration.getSecurityHeaderLength(truncated);
-        dataFieldLength = trailerEnd - configuration.getSecurityTrailerLength() - dataFieldStart;
+        dataFieldStart = securityHeaderStart + (isSdlsProtected() ? configuration.getSecurityHeaderLength(truncated) : 0);
+        dataFieldLength = trailerEnd - (isSdlsProtected() ? configuration.getSecurityTrailerLength() : 0) - dataFieldStart;
         require(dataFieldLength >= (configuration.isFixedLength() ? 4 : 2), "Missing TFDF header, pointer or data zone");
         if (countLength != 0) {
             virtualChannelFrameCount = 0;
@@ -197,7 +200,77 @@ public final class UslpTransferFrame extends AbstractTransferFrame {
     }
 
     /** @return whether the wire frame carries SDLS security fields */
-    public boolean isSdlsProtected() { return configuration.isSdlsEnabled(); }
+    public boolean isSdlsProtected() {
+        return configuration.isSdlsEnabled() && !(configuration.isCop1Enabled() && protocolControlCommand);
+    }
+
+    /** @return whether the frame was decoded using a COP-1 VC configuration */
+    public boolean isCop1Enabled() { return configuration.isCop1Enabled(); }
+
+    @Override
+    public Cop1FrameType getCop1FrameType() {
+        if (isIdleFrame()) {
+            return Cop1FrameType.RESERVED;
+        }
+        if (isProtocolControlCommand()) {
+            return Cop1FrameType.BC;
+        }
+        return isExpedited() ? Cop1FrameType.BD : Cop1FrameType.AD;
+    }
+
+    @Override
+    public Cop1ControlCommand getCop1ControlCommand() {
+        if (!isCop1Enabled() || !isProtocolControlCommand() || protocolIdentifier != COP1_CONTROL_UPID) {
+            return Cop1ControlCommand.RESERVED;
+        }
+        int commandLength;
+        if (constructionRule == ConstructionRule.ACCESS_START && pointer.orElse(NO_BOUNDARY) != NO_BOUNDARY) {
+            commandLength = pointer.getAsInt() + 1;
+        } else if (constructionRule == ConstructionRule.UNSEGMENTED) {
+            commandLength = getDataZoneLength();
+        } else {
+            return Cop1ControlCommand.RESERVED;
+        }
+        return decodeCop1Command(frame, dataZoneStart, commandLength);
+    }
+
+    @Override
+    public short getSetVrValue() {
+        if (getCop1ControlCommand() != Cop1ControlCommand.SET_VR) {
+            throw new IllegalStateException("USLP frame does not contain a COP-1 Set V(R) command");
+        }
+        return (short) Byte.toUnsignedInt(frame[dataZoneStart + 2]);
+    }
+
+    /**
+     * Finalizes a COP-1 frame with the counter assigned when it is released.
+     * The SDLS interoperability mask excludes the counter from authentication.
+     * The original wire image remains available for the application transfer request.
+     *
+     * @param count final sequence-controlled or expedited frame count
+     * @return the frame with the assigned count and updated FECF
+     * @throws IllegalArgumentException if the count cannot be represented in the frame
+     * @throws IllegalStateException if the frame has no COP-1 counter field
+     */
+    public UslpTransferFrame withCop1FrameCount(long count) {
+        if (!isCop1Enabled() || countLength == 0) {
+            throw new IllegalStateException("USLP frame has no COP-1 counter field");
+        }
+        if (count < 0 || count >= (1L << (8 * countLength))) {
+            throw new IllegalArgumentException("Frame count does not fit configured USLP counter");
+        }
+        byte[] completed = getFrameCopy();
+        for (int i = 0; i < countLength; ++i) {
+            completed[BASE_HEADER_LENGTH + i] = (byte) (count >>> (8 * (countLength - 1 - i)));
+        }
+        if (fecfPresent) {
+            ByteBuffer.wrap(completed).putShort(completed.length - 2,
+                    Crc16Algorithm.getCrc16(completed, 0, completed.length - 2));
+        }
+        UslpTransferFrame result = new UslpTransferFrame(completed, configuration, plaintextDataField);
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
 
     /**
      * Verifies an SDLS frame and returns a view with a readable plaintext TFDF.

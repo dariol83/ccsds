@@ -16,6 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.farm;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
 import eu.dariolucia.ccsds.tmtc.ocf.pdu.Clcw;
@@ -24,6 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -33,9 +35,15 @@ import java.util.function.Supplier;
  */
 public class FarmEngine implements Supplier<Clcw> {
 
+    /** Annotation carrying the FARM sequence epoch on delivered AD frames after Set V(R). */
+    public static final String ANNOTATION_SEQUENCE_EPOCH = "##COP1_SEQUENCE_EPOCH";
+
+    private long sequenceEpoch;
+
     private final int virtualChannelId;
 
-    private final Consumer<TcTransferFrame> output;
+    private final Consumer<AbstractCop1TransferFrame> output;
+    private final Predicate<AbstractCop1TransferFrame> frameValidator;
 
     private final ExecutorService farmExecutor;
 
@@ -43,7 +51,7 @@ public class FarmEngine implements Supplier<Clcw> {
 
     private volatile Thread confinementThread; // NOSONAR only used for thread equality
 
-    private final BlockingQueue<TcTransferFrame> framesToDeliver;
+    private final BlockingQueue<AbstractCop1TransferFrame> framesToDeliver;
 
     private final List<IFarmObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -103,7 +111,38 @@ public class FarmEngine implements Supplier<Clcw> {
      * @param initialState the initial state of the FARM, can be null. In such case, the FARM starts in LOCKOUT (S3)
      * @param initialReceiverFrameSequenceNumber the initial V(R), typically 0
      */
-    public FarmEngine(int virtualChannelId, Consumer<TcTransferFrame> output, boolean retransmissionAllowed, int bufferSize, int farmSlidingWindowWidth, FarmState initialState, int initialReceiverFrameSequenceNumber) {
+    public FarmEngine(int virtualChannelId, Consumer<TcTransferFrame> output, boolean retransmissionAllowed,
+                      int bufferSize, int farmSlidingWindowWidth, FarmState initialState, int initialReceiverFrameSequenceNumber) {
+        this(virtualChannelId, frame -> output.accept((TcTransferFrame) frame), retransmissionAllowed, bufferSize,
+                farmSlidingWindowWidth, initialState, initialReceiverFrameSequenceNumber, TcTransferFrame.class::isInstance);
+    }
+
+    /**
+     * Creates a FARM using the supplied frame type and admission checks.
+     *
+     * @param <F> managed COP-1 frame type
+     * @param frameClass runtime class of the managed frame type
+     * @param virtualChannelId virtual channel controlled by this FARM
+     * @param validate admission check applied before the state machine
+     * @param output consumer of accepted user data frames
+     * @param retransmissionAllowed true if retransmission is enabled
+     * @param bufferSize capacity of the delivery buffer
+     * @param windowWidth width of the FARM sliding window
+     * @param initialState initial FARM state, or null for lockout
+     * @param initialSequence initial next expected sequence number
+     * @return the configured FARM
+     */
+    public static <F extends AbstractCop1TransferFrame> FarmEngine forFrames(
+            Class<F> frameClass, int virtualChannelId, Predicate<F> validate, Consumer<? super F> output,
+            boolean retransmissionAllowed, int bufferSize, int windowWidth, FarmState initialState, int initialSequence) {
+        return new FarmEngine(virtualChannelId, frame -> output.accept(frameClass.cast(frame)),
+                retransmissionAllowed, bufferSize, windowWidth, initialState, initialSequence,
+                frame -> frameClass.isInstance(frame) && validate.test(frameClass.cast(frame)));
+    }
+
+    private FarmEngine(int virtualChannelId, Consumer<AbstractCop1TransferFrame> output, boolean retransmissionAllowed,
+                       int bufferSize, int farmSlidingWindowWidth, FarmState initialState,
+                       int initialReceiverFrameSequenceNumber, Predicate<AbstractCop1TransferFrame> frameValidator) {
         if(retransmissionAllowed && (farmSlidingWindowWidth < 2 || farmSlidingWindowWidth > 254)) { // 6.1.8.2
             throw new IllegalArgumentException("If retransmission is allowed, farmSlidingWindowWidth must be within 2 and 254 (included)");
         }
@@ -114,13 +153,14 @@ public class FarmEngine implements Supplier<Clcw> {
             throw new IllegalArgumentException("If retransmission is not allowed, farmSlidingWindowWidth must not exceed 255");
         }
         this.output = output;
+        this.frameValidator = frameValidator;
         this.virtualChannelId = virtualChannelId;
         this.retransmissionAllowed = retransmissionAllowed;
         this.farmSlidingWindowWidth = farmSlidingWindowWidth;
         this.farmExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r);
             t.setDaemon(true);
-            t.setName("FARM Entity Processor for TC VC " + virtualChannelId);
+            t.setName("FARM Entity Processor for VC " + virtualChannelId);
             FarmEngine.this.confinementThread = t;
             return t;
         });
@@ -128,12 +168,12 @@ public class FarmEngine implements Supplier<Clcw> {
         this.highLevelExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r);
             t.setDaemon(true);
-            t.setName("FARM Entity High Level for TC VC " + virtualChannelId);
+            t.setName("FARM Entity High Level for VC " + virtualChannelId);
             return t;
         });
         this.highLevelExecutor.execute(this::deliverFrames);
         //
-        switch (initialState) {
+        switch (initialState == null ? FarmState.S3 : initialState) {
             case S1:
                 this.state = new S1FarmState(this);
                 break;
@@ -182,7 +222,7 @@ public class FarmEngine implements Supplier<Clcw> {
     private void deliverFrames() {
         while(!highLevelExecutor.isShutdown()) {
             try {
-                TcTransferFrame frameToDeliver = this.framesToDeliver.take();
+                AbstractCop1TransferFrame frameToDeliver = this.framesToDeliver.take();
                 farmExecutor.execute(this::processBufferRelease);
                 if(!highLevelExecutor.isShutdown()) {
                     this.output.accept(frameToDeliver);
@@ -200,15 +240,26 @@ public class FarmEngine implements Supplier<Clcw> {
     // ---------------------------------------------------------------------------------------------------------
 
     /**
-     * Signal the FARM that a new {@link TcTransferFrame} arrived.
+     * Signal the FARM that a new {@link AbstractCop1TransferFrame} arrived.
      *
      * @param frame the frame to be accepted
      */
     public void frameArrived(TcTransferFrame frame) {
+        frameArrived((AbstractCop1TransferFrame) frame);
+    }
+
+    /**
+     * Submits a received frame to this FARM's admission checks and state machine.
+     *
+     * @param frame a decoded frame of the managed type
+     */
+    public void frameArrived(AbstractCop1TransferFrame frame) {
         if(frame.getVirtualChannelId() != virtualChannelId) {
-            throw new IllegalArgumentException("Injected TC frame does not match expected VC ID, expected " + virtualChannelId + ", arrived " + frame.getVirtualChannelId());
+            throw new IllegalArgumentException("Injected frame does not match expected VC ID, expected " + virtualChannelId + ", arrived " + frame.getVirtualChannelId());
         }
-        farmExecutor.execute(() -> processFrame(frame));
+        if (frameValidator.test(frame)) {
+            farmExecutor.execute(() -> processFrame(frame));
+        }
     }
 
     /**
@@ -272,8 +323,11 @@ public class FarmEngine implements Supplier<Clcw> {
     // and executed by the farmExecutor service. Thread access is enforced to avoid misuse.
     // ---------------------------------------------------------------------------------------------------------
 
-    void accept(TcTransferFrame frame) {
+    void accept(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
+        if (sequenceEpoch != 0 && frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD) {
+            frame.setAnnotationValue(ANNOTATION_SEQUENCE_EPOCH, sequenceEpoch);
+        }
         boolean inBuffer = this.framesToDeliver.offer(frame);
         if(!inBuffer) {
             // State machine problem
@@ -281,7 +335,7 @@ public class FarmEngine implements Supplier<Clcw> {
         }
     }
 
-    void discard(TcTransferFrame frame) { // NOSONAR part of the standard
+    void discard(AbstractCop1TransferFrame frame) { // NOSONAR part of the standard
         checkThreadAccess();
         // Discard
     }
@@ -304,6 +358,11 @@ public class FarmEngine implements Supplier<Clcw> {
     void increaseFarmB() {
         checkThreadAccess();
         this.farmBCounter++;
+    }
+
+    void setVrFromCommand(int setVrValue) {
+        setVr(setVrValue);
+        ++sequenceEpoch;
     }
 
     void setVr(int setVrValue) {
@@ -335,9 +394,9 @@ public class FarmEngine implements Supplier<Clcw> {
     // FARM-1 methods performed by the farmExecutor (thread confinement)
     // ---------------------------------------------------------------------------------------------------------
 
-    private void processFrame(TcTransferFrame frame) {
+    private void processFrame(AbstractCop1TransferFrame frame) {
         FarmEvent event;
-        if(frame.getFrameType() == TcTransferFrame.FrameType.AD) {
+        if(frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD) {
             if(frame.getVirtualChannelFrameCount() == this.receiverFrameSequenceNumber) {
                 if(this.framesToDeliver.remainingCapacity() > 0) {
                     event = new FarmEvent(FarmEvent.EventNumber.E1, frame);
@@ -351,12 +410,12 @@ public class FarmEngine implements Supplier<Clcw> {
             } else {
                 event = new FarmEvent(FarmEvent.EventNumber.E5, frame);
             }
-        } else if(frame.getFrameType() == TcTransferFrame.FrameType.BD) {
+        } else if(frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BD) {
             event = new FarmEvent(FarmEvent.EventNumber.E6, frame);
-        } else if(frame.getFrameType() == TcTransferFrame.FrameType.BC) {
-            if(frame.getControlCommandType() == TcTransferFrame.ControlCommandType.UNLOCK) {
+        } else if(frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC) {
+            if(frame.getCop1ControlCommand() == AbstractCop1TransferFrame.Cop1ControlCommand.UNLOCK) {
                 event = new FarmEvent(FarmEvent.EventNumber.E7, frame);
-            } else if(frame.getControlCommandType() == TcTransferFrame.ControlCommandType.SET_VR) {
+            } else if(frame.getCop1ControlCommand() == AbstractCop1TransferFrame.Cop1ControlCommand.SET_VR) {
                 event = new FarmEvent(FarmEvent.EventNumber.E8, frame);
             } else {
                 event = new FarmEvent(FarmEvent.EventNumber.E9, frame);
@@ -367,11 +426,11 @@ public class FarmEngine implements Supplier<Clcw> {
         applyStateTransition(event);
     }
 
-    private boolean insideNegativePart(TcTransferFrame frame) {
+    private boolean insideNegativePart(AbstractCop1TransferFrame frame) {
         return negativeWindow.contains(Math.toIntExact(frame.getVirtualChannelFrameCount()));
     }
 
-    private boolean insidePositivePart(TcTransferFrame frame) {
+    private boolean insidePositivePart(AbstractCop1TransferFrame frame) {
         return positiveWindow.contains(Math.toIntExact(frame.getVirtualChannelFrameCount()));
     }
 

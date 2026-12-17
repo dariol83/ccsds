@@ -165,7 +165,7 @@ and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
 
 Enable SDLS with `UslpFrameConfiguration.withSdls()`. This profile implements the
 [CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E4
-AES-256-GCM baseline for ordinary frames under COP-none. The Security Header
+AES-256-GCM baseline for ordinary user data frames. The Security Header
 carries the 16-bit SPI and a 96-bit IV, and the Security Trailer carries the
 128-bit tag. For the optional CCSDS 732.1-B-3 Annex D profile, provision a
 separate sending and receiving association with an agreed 64-bit IV prefix.
@@ -204,6 +204,31 @@ frames or reserve it in advance. Restore receive state after restart to
 preserve replay protection. Reprovision the association before its IV space
 is exhausted, including before the transmitted 32-bit counter wraps for
 Annex D.
+
+### USLP COP-1
+
+Enable COP-1 on the managed VC with `UslpFrameConfiguration.withCop1()`. The
+sequence-controlled count must be one octet. The same FOP and FARM state machines
+serve TC and USLP. The USLP frame codecs continue to support wider managed
+counters for COP-none.
+
+- On transmission, call `UslpVirtualChannelSender.createFop` with the output
+  towards channel coding. Submit the data frames returned by the sender to
+  `FopEngine.transmit` in generation order, following the FOP acceptance
+  indications or the synchronous transmit result. On first release the FOP
+  assigns the sequence-controlled count modulo 256 and finalizes the FECF. It
+  retains the finalized frame bytes for retransmission. Route the VC's received
+  CLCWs to `FopEngine.clcw`.
+- On reception, call `UslpVirtualChannelReceiver.enableCop1` before routing
+  decoded frames to the receiver. Use the returned `FarmEngine` to obtain CLCWs.
+  The FARM processes Unlock and Set V(R) commands and passes accepted user data
+  to SDLS verification and service extraction. Dispose both engines when their
+  endpoints are retired.
+- BC frames carry the registered COP-1 control UPID and are sent in the clear
+  even on an SDLS-enabled VC. With one shared SDLS association on the VC, send
+  secured expedited traffic after all preceding AD frames have been acknowledged.
+  CCSDS 732.1-B-3 §6.5.2.2 explains how a later accepted expedited frame can move
+  the replay window past an AD frame awaiting retransmission.
 
 ### Frame-level reception
 

@@ -28,7 +28,7 @@ import java.util.function.IntFunction;
  * This class is used to decode and manipulate a TC transfer frame, compliant to CCSDS 232.0-B-3. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class TcTransferFrame extends AbstractTransferFrame {
+public class TcTransferFrame extends AbstractCop1TransferFrame {
 
     /**
      * Length of the TC Frame header
@@ -242,17 +242,9 @@ public class TcTransferFrame extends AbstractTransferFrame {
 
         // 4.1.3.3
         if(getFrameType() == FrameType.BC) {
-            if(dataFieldLength == 1) {
-                controlCommandType = frame[dataFieldStart] == 0x00 ? ControlCommandType.UNLOCK : ControlCommandType.RESERVED;
-            } else if (dataFieldLength == 3) {
-                if(frame[dataFieldStart] == (byte) 0x82 && frame[dataFieldStart + 1] == 0x00) {
-                    controlCommandType = ControlCommandType.SET_VR;
-                    setVrValue = (short) Byte.toUnsignedInt(frame[dataFieldStart + 2]);
-                } else {
-                    controlCommandType = ControlCommandType.RESERVED;
-                }
-            } else {
-                controlCommandType = ControlCommandType.RESERVED;
+            controlCommandType = ControlCommandType.valueOf(decodeCop1Command(frame, dataFieldStart, dataFieldLength).name());
+            if (controlCommandType == ControlCommandType.SET_VR) {
+                setVrValue = (short) Byte.toUnsignedInt(frame[dataFieldStart + 2]);
             }
         }
 
@@ -351,8 +343,19 @@ public class TcTransferFrame extends AbstractTransferFrame {
      *
      * @return the SetV(R) value
      */
+    @Override
     public short getSetVrValue() {
         return setVrValue;
+    }
+
+    @Override
+    public Cop1FrameType getCop1FrameType() {
+        return Cop1FrameType.valueOf(getFrameType().name());
+    }
+
+    @Override
+    public Cop1ControlCommand getCop1ControlCommand() {
+        return controlCommandType == null ? Cop1ControlCommand.RESERVED : Cop1ControlCommand.valueOf(controlCommandType.name());
     }
 
     /**

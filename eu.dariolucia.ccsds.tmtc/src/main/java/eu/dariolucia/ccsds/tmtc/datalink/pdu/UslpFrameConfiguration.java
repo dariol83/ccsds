@@ -43,6 +43,7 @@ public final class UslpFrameConfiguration {
     private final int expeditedCountLength;
     private final int truncatedFrameLength;
     private final boolean sdls;
+    private final boolean cop1;
 
     /**
      * Configures the frame codec for a single VC's managed settings. The caller selects the
@@ -80,13 +81,17 @@ public final class UslpFrameConfiguration {
                                   boolean fecfPresent, OcfPolicy ocfPolicy, int sequenceControlledCountLength,
                                   int expeditedCountLength, int truncatedFrameLength) {
         this(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
-                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, false);
+                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, false, false);
     }
 
     private UslpFrameConfiguration(boolean fixedLength, int frameLengthLimit, int insertZoneLength,
                                    boolean fecfPresent, OcfPolicy ocfPolicy, int sequenceControlledCountLength,
-                                   int expeditedCountLength, int truncatedFrameLength, boolean sdls) {
+                                   int expeditedCountLength, int truncatedFrameLength, boolean sdls, boolean cop1) {
         this.sdls = sdls;
+        this.cop1 = cop1;
+        if (cop1 && sequenceControlledCountLength != 1) {
+            throw new IllegalArgumentException("USLP COP-1 requires a one-octet sequence-controlled counter");
+        }
         this.ocfPolicy = Objects.requireNonNull(ocfPolicy, "ocfPolicy");
         if (truncatedFrameLength != 0 && (fixedLength || truncatedFrameLength < (sdls ? 28 : 6)
                 || truncatedFrameLength > 32 || truncatedFrameLength > frameLengthLimit)) {
@@ -108,7 +113,11 @@ public final class UslpFrameConfiguration {
                 + insertZoneLength + (fixedLength ? 3 : 1) + 1
                 + (ocfPolicy == OcfPolicy.REQUIRED ? 4 : 0) + (fecfPresent ? 2 : 0)
                 + getSecurityHeaderLength(false) + getSecurityTrailerLength();
-        if (frameLengthLimit < minimumLength || frameLengthLimit > UslpTransferFrame.MAX_FRAME_LENGTH) {
+        // The largest BC command, Set V(R), needs three data octets and carries no SDLS fields.
+        int minimumBcLength = 7 + expeditedCountLength + insertZoneLength + (fixedLength ? 3 : 1) + 3
+                + (ocfPolicy == OcfPolicy.REQUIRED ? 4 : 0) + (fecfPresent ? 2 : 0);
+        if (frameLengthLimit < minimumLength || frameLengthLimit > UslpTransferFrame.MAX_FRAME_LENGTH
+                || (cop1 && frameLengthLimit < minimumBcLength)) {
             throw new IllegalArgumentException("Invalid USLP managed frame length: " + frameLengthLimit);
         }
         this.fixedLength = fixedLength;
@@ -127,8 +136,23 @@ public final class UslpFrameConfiguration {
      */
     public UslpFrameConfiguration withSdls() {
         return new UslpFrameConfiguration(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
-                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, true);
+                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, true, cop1);
     }
+
+    /**
+     * Enables COP-1 on the VC.
+     *
+     * @return the managed configuration with COP-1 enabled
+     * @throws IllegalArgumentException if the sequence-controlled counter is not one octet
+     *                                  or Set V(R) cannot fit in a frame
+     */
+    public UslpFrameConfiguration withCop1() {
+        return new UslpFrameConfiguration(fixedLength, frameLengthLimit, insertZoneLength, fecfPresent, ocfPolicy,
+                sequenceControlledCountLength, expeditedCountLength, truncatedFrameLength, sdls, true);
+    }
+
+    /** @return whether the VC uses COP-1 */
+    public boolean isCop1Enabled() { return cop1; }
 
     /** @return whether SDLS is required for user data on this VC */
     public boolean isSdlsEnabled() { return sdls; }

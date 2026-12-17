@@ -54,8 +54,8 @@ public abstract class AbstractFopState {
     }
 
     protected AbstractFopState e21(FopEvent fopEvent) {
-        engine.accept(fopEvent.getFrame());
-        engine.transmitTypeBdFrame(fopEvent.getFrame());
+        engine.accept(fopEvent.getTransferFrame());
+        engine.transmitTypeBdFrame(fopEvent.getTransferFrame());
         return this;
     }
 
@@ -107,7 +107,7 @@ public abstract class AbstractFopState {
 
     protected AbstractFopState e45(FopEvent fopEvent) { // NOSONAR part of CCSDS standard
         engine.setBdOutReadyFlag(true);
-        // engine.accept(fopEvent.getFrame()); // XXX: the CCSDS standard reports an accept here, but this would duplicate the accept at E22
+        // engine.accept(fopEvent.getTransferFrame()); // XXX: the CCSDS standard reports an accept here, but this would duplicate the accept at E22
         return this;
     }
 

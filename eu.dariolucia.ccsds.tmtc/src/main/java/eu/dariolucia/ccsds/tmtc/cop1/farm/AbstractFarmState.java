@@ -42,12 +42,12 @@ public abstract class AbstractFarmState {
     }
 
     protected AbstractFarmState discard(FarmEvent farmEvent) {
-        engine.discard(farmEvent.getFrame());
+        engine.discard(farmEvent.getTransferFrame());
         return this;
     }
 
     protected AbstractFarmState e6(FarmEvent farmEvent) {
-        engine.accept(farmEvent.getFrame());
+        engine.accept(farmEvent.getTransferFrame());
         engine.increaseFarmB();
         return this;
     }

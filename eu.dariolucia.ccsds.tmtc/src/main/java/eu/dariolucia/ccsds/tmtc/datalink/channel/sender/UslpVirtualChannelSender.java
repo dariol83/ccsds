@@ -17,6 +17,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender;
 
+import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
@@ -32,6 +33,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Builds Packet, Access, Octet Stream or Only Idle Data frames for one USLP VC. Use one sender for all
@@ -120,6 +122,57 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
         this.defaultOcf = defaultOcf == null ? null : defaultOcf.clone();
         this.defaultDataZoneCapacity = new UslpTransferFrameBuilder(configuration, security)
                 .setOcf(this.defaultOcf).getFreeUserDataLength();
+    }
+
+    /**
+     * Creates the COP-1 FOP for this VC. Pass the frames produced by the VC sender
+     * to the FOP in generation order and use the FOP output for channel coding.
+     * The FOP assigns the sequence number at first transmission and retains the
+     * finalized frame for retransmission. The caller owns the FOP lifecycle.
+     *
+     * @param output lower-layer function returning true when it accepts the frame
+     * @return the FOP for this virtual channel
+     * @throws IllegalStateException if the VC configuration has no COP-1
+     */
+    public FopEngine createFop(Function<? super UslpTransferFrame, Boolean> output) {
+        if (!configuration.isCop1Enabled() || getVirtualChannelId() == IDLE_VC_ID) {
+            throw new IllegalStateException("USLP COP-1 requires a managed user VC");
+        }
+        // Check the managed BC fields before handing the control factories to the FOP thread.
+        newControlFrameBuilder().buildCop1SetVr(0);
+        // BC and BD share the expedited count. Only the FOP thread assigns it.
+        int width = configuration.getFrameCountLength(true);
+        long mask = (1L << (8 * width)) - 1;
+        long[] expeditedCount = {0};
+        return FopEngine.forFrames(UslpTransferFrame.class, getVirtualChannelId(), this::matchesCop1Channel,
+                () -> newControlFrameBuilder().buildCop1Unlock(),
+                sequence -> newControlFrameBuilder().buildCop1SetVr(sequence),
+                (frame, sequence) -> {
+                    if (frame.getFrameCountLength() == 0) {
+                        return frame;
+                    }
+                    if (sequence >= 0) {
+                        return frame.withCop1FrameCount(sequence);
+                    }
+                    UslpTransferFrame completed = frame.withCop1FrameCount(expeditedCount[0]);
+                    expeditedCount[0] = (expeditedCount[0] + 1) & mask;
+                    return completed;
+                }, output);
+    }
+
+    private boolean matchesCop1Channel(UslpTransferFrame frame) {
+        return frame.isValid() && frame.isCop1Enabled() && frame.getSpacecraftId() == getSpacecraftId()
+                && frame.isDestination() == destination && frame.getVirtualChannelId() == getVirtualChannelId()
+                && frame.isSdlsProtected() == configuration.isSdlsEnabled()
+                && (frame.isTruncated() ? frame.getLength() == configuration.getTruncatedFrameLength()
+                : frame.getFrameCountLength() == configuration.getFrameCountLength(frame.isExpedited()));
+    }
+
+    private UslpTransferFrameBuilder newControlFrameBuilder() {
+        return new UslpTransferFrameBuilder(configuration)
+                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), 0)
+                .setInsertZone(defaultInsertZone)
+                .setOcf(defaultOcf);
     }
 
     /**
