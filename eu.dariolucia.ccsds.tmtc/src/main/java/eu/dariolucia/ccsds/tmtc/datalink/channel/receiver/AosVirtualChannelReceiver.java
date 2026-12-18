@@ -73,17 +73,11 @@ public class AosVirtualChannelReceiver extends AbstractTmTcAosVirtualChannelRece
         if(frame.getUserDataType() != AosTransferFrame.UserDataType.B_PDU) {
             throw new IllegalArgumentException("The provided frame is not marked as B-PDU, bitstream data cannot be extracted");
         }
+        int validBits = frame.getValidBitstreamBits();
         int startIdx = frame.getBitstreamDataZoneStart();
-        int bytesToRead = frame.getBitstreamDataPointer() / 8;
-        if(frame.getBitstreamDataPointer() % 8 != 0) {
-            ++bytesToRead;
-        }
-        // If all bits are valid, override bytesToRead value
-        if(frame.isBitstreamAllValid()) {
-            bytesToRead = frame.getFrame().length - startIdx - (frame.isOcfPresent() ? 2 : 0) - (frame.isFecfPresent() ? 2 : 0);
-        }
+        int bytesToRead = (validBits + Byte.SIZE - 1) / Byte.SIZE;
         byte[] extracted = Arrays.copyOfRange(frame.getFrame(), startIdx, startIdx + bytesToRead);
-        notifyBitstreamExtracted(frame, extracted, frame.isBitstreamAllValid() ? bytesToRead * 8 : frame.getBitstreamDataPointer(), missingBytes);
+        notifyBitstreamExtracted(frame, extracted, validBits, missingBytes);
     }
 
     @Override

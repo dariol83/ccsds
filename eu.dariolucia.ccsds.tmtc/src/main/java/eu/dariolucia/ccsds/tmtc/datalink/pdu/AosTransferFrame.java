@@ -386,12 +386,39 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * @return the length of the bitstream zone
      */
     public short getBitstreamDataZoneLength() {
-        return (short) ((frame.length - (fecfPresent ? 2 : 0) - (ocfPresent ? 4 : 0)) - securityTrailerLength - getBitstreamDataPointer());
+        return (short) bitstreamZoneLength();
+    }
+
+    private int bitstreamZoneLength() {
+        return dataFieldLength - Short.BYTES;
     }
 
     public boolean isBitstreamAllValid() {
         requireReadableDataField();
         return bitstreamAllValid;
+    }
+
+    /**
+     * @return the number of valid B_PDU payload bits, or zero for an idle pointer
+     * @throws IllegalStateException if the frame has no readable B_PDU
+     * @throws IllegalArgumentException if the pointer exceeds the data zone
+     */
+    public int getValidBitstreamBits() {
+        requireReadableDataField();
+        if (userDataType != UserDataType.B_PDU) {
+            throw new IllegalStateException("Frame does not contain a B_PDU");
+        }
+        int availableBits = bitstreamZoneLength() * Byte.SIZE;
+        if (bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE) {
+            return 0;
+        }
+        if (bitstreamAllValid) {
+            return availableBits;
+        }
+        if (bitstreamDataPointer > availableBits) {
+            throw new IllegalArgumentException("AOS bitstream pointer exceeds the data zone");
+        }
+        return bitstreamDataPointer;
     }
 
     /**
@@ -403,7 +430,7 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
     public byte[] getBitstreamDataZoneCopy() {
         requireReadableDataField();
         if(userDataType == UserDataType.B_PDU) {
-            return Arrays.copyOfRange(frame, bitstreamDataZoneStart, bitstreamDataZoneStart + getBitstreamDataZoneLength());
+            return Arrays.copyOfRange(frame, bitstreamDataZoneStart, bitstreamDataZoneStart + bitstreamZoneLength());
         } else {
             throw new IllegalStateException("Cannot return copy of Bitstream Data Zone, Bitstream Data Zone not present, userDataType invalid");
         }

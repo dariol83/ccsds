@@ -18,6 +18,10 @@
 package eu.dariolucia.ccsds.tmtc.datalink.security;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TransferFrameReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.*;
 import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor.Failure;
@@ -128,6 +132,47 @@ class SdlsBaselineTest {
             assertArrayEquals(hex("ABCD"), clear.getInsertZoneCopy());
             assertArrayEquals(hex("89ABCDEF"), clear.getOcfCopy());
         }
+    }
+
+    @Test
+    void aosBitstreamStopsBeforeSecurityTrailerOcfAndFecf() throws Exception {
+        for (boolean fecf : new boolean[]{true, false}) {
+            for (int pointer : new int[]{AosTransferFrame.AOS_B_PDU_FIRST_HEADER_POINTER_ALL_DATA, 9}) {
+                AosTransferFrame clear = aosBitstream(pointer, fecf);
+                List<byte[]> data = new ArrayList<>();
+                List<Integer> bits = new ArrayList<>();
+                AosVirtualChannelReceiver receiver = new AosVirtualChannelReceiver(37, VirtualChannelAccessMode.BITSTREAM, true);
+                receiver.register(new IVirtualChannelReceiverOutput() {
+                    @Override
+                    public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame,
+                                                   byte[] octets, int numBits) {
+                        data.add(octets);
+                        bits.add(numBits);
+                    }
+                });
+                receiver.accept(clear);
+                assertEquals(List.of(pointer == 9 ? 9 : 16), bits);
+                assertArrayEquals(hex("5432"), data.get(0));
+                assertArrayEquals(hex("5432"), clear.getBitstreamDataZoneCopy());
+            }
+        }
+        AosVirtualChannelReceiver receiver = new AosVirtualChannelReceiver(37, VirtualChannelAccessMode.BITSTREAM, true);
+        AosTransferFrame idle = aosBitstream(AosTransferFrame.AOS_B_PDU_FIRST_HEADER_POINTER_IDLE, true);
+        assertTrue(idle.isIdleFrame());
+        assertEquals(0, idle.getValidBitstreamBits());
+        AosTransferFrame malformed = aosBitstream(17, true);
+        assertThrows(IllegalArgumentException.class, () -> receiver.accept(malformed));
+    }
+
+    private static AosTransferFrame aosBitstream(int pointer, boolean fecf) throws VerificationException {
+        AosFrameConfiguration config = AosSecurityAssociation.configure(
+                new AosFrameConfiguration(false, 0, AosTransferFrame.UserDataType.B_PDU, true, fecf));
+        byte[] raw = new byte[6 + 14 + 4 + 16 + 4 + (fecf ? 2 : 0)];
+        ByteBuffer.wrap(raw).putShort(0, (short) 0x4025)
+                .putShort(20, (short) pointer).putShort(22, (short) 0x5432);
+        AosTransferFrame wire = new AosSecurityAssociation.Sender(SPI, KEY, LAST_IV)
+                .protect(new AosTransferFrame(raw, config));
+        return new AosSecurityAssociation.Receiver(SPI, KEY, LAST_IV, 1).processSecurityFrame(wire);
     }
 
     @Test
