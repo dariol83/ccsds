@@ -255,8 +255,9 @@ counters for COP-none.
   FOP reports a negative confirmation and an `LLIF` alert. The FOP stays in
   the initial state and can accept another initialization directive.
 - A runtime exception from the FOP output callback follows the lower-layer
-  rejection path. A rejected BD request reports `LLIF` and releases the BD
-  output so the next expedited frame can be submitted.
+  rejection path. The FOP reports `LLIF` and releases the output for the
+  affected frame type. The application can reinitialize AD service, retry
+  a BC initialization command, or submit the next expedited frame.
 - On reception, configure a `FarmEngine`
   with an admission predicate for the managed VC. Check the FECF status and
   managed address and layout before admission. Submit decoded wire frames to

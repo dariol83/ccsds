@@ -96,11 +96,13 @@ public abstract class AbstractFopState {
     }
 
     protected AbstractFopState e42(FopEvent fopEvent) { // NOSONAR part of CCSDS standard
+        engine.setAdOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }
 
     protected AbstractFopState e44(FopEvent fopEvent) { // NOSONAR part of CCSDS standard, separate event
+        engine.setBcOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }

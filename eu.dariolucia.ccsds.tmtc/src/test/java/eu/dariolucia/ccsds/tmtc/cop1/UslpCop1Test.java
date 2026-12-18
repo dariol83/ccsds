@@ -26,6 +26,7 @@ import eu.dariolucia.ccsds.tmtc.cop1.fop.FopDirective;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEvent;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopOperationStatus;
+import eu.dariolucia.ccsds.tmtc.cop1.fop.FopState;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopStatus;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.IFopObserver;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
@@ -402,6 +403,89 @@ class UslpCop1Test {
         } finally {
             fop.dispose();
         }
+    }
+
+    @Test
+    void adOutputFailureAllowsTransmissionAfterReinitialization() throws InterruptedException {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1).withCop1();
+        UslpTransferFrame frame = controlBuilder(profile).setSequence(false, false, 0)
+                .setDataZone(UslpTransferFrame.ConstructionRule.UNSEGMENTED,
+                        UslpTransferFrame.ACCESS_UPID, -1, new byte[]{1}).build();
+        BlockingQueue<FopStatus> statuses = new LinkedBlockingQueue<>();
+        BlockingQueue<Object> notifications = new LinkedBlockingQueue<>();
+        BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
+        FopEngine fop = fopWithOneOutputFailure(profile, statuses, notifications, sent);
+        try {
+            fop.directive(null, FopDirective.SET_T1_INITIAL, 10);
+            fop.directive(null, FopDirective.SET_FOP_SLIDING_WINDOW, 4);
+            fop.directive("initial", FopDirective.INIT_AD_WITHOUT_CLCW, 0);
+            assertEquals("initial", take(notifications));
+            assertTrue(fop.transmit(frame, 2000));
+            assertEquals(FopAlertCode.LLIF, take(notifications));
+            assertEquals(FopState.S6, statusFor(statuses, FopEvent.EventNumber.E42).getCurrentState());
+
+            fop.directive(null, FopDirective.SET_V_S, 11);
+            fop.directive("recover", FopDirective.INIT_AD_WITHOUT_CLCW, 0);
+            assertEquals("recover", take(notifications));
+            assertTrue(fop.transmit(frame, 2000));
+            assertEquals(11, take(sent).getVirtualChannelFrameCount());
+            statusFor(statuses, FopEvent.EventNumber.E41);
+            fop.clcw(ClcwBuilder.create().setCopInEffect(true).setVirtualChannelId(VC).setReportValue(12).build());
+            assertSame(frame, take(notifications));
+        } finally {
+            fop.dispose();
+        }
+    }
+
+    @Test
+    void bcOutputFailureAllowsAnotherUnlock() throws InterruptedException {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1).withCop1();
+        BlockingQueue<FopStatus> statuses = new LinkedBlockingQueue<>();
+        BlockingQueue<Object> notifications = new LinkedBlockingQueue<>();
+        BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
+        FopEngine fop = fopWithOneOutputFailure(profile, statuses, notifications, sent);
+        try {
+            fop.directive(null, FopDirective.SET_T1_INITIAL, 10);
+            fop.directive("initial", FopDirective.INIT_AD_WITH_UNLOCK, 0);
+            assertEquals(FopAlertCode.LLIF, take(notifications));
+            assertEquals(FopState.S6, statusFor(statuses, FopEvent.EventNumber.E44).getCurrentState());
+
+            fop.directive("recover", FopDirective.INIT_AD_WITH_UNLOCK, 0);
+            assertEquals(UNLOCK, take(sent).getCop1ControlCommand());
+            statusFor(statuses, FopEvent.EventNumber.E43);
+            fop.clcw(ClcwBuilder.create().setCopInEffect(true).setVirtualChannelId(VC).setReportValue(0).build());
+            assertEquals("recover", take(notifications));
+        } finally {
+            fop.dispose();
+        }
+    }
+
+    private static FopEngine fopWithOneOutputFailure(UslpFrameConfiguration profile, BlockingQueue<FopStatus> statuses,
+                                                   BlockingQueue<Object> notifications,
+                                                   BlockingQueue<UslpTransferFrame> sent) {
+        AtomicInteger attempts = new AtomicInteger();
+        FopEngine engine = fop(profile, null, frame -> {
+            if (attempts.getAndIncrement() == 0) {
+                throw new IllegalStateException("Output callback failed");
+            }
+            return sent.add(frame);
+        });
+        engine.register(new ConfirmationObserver(notifications) {
+            @Override
+            public void statusReport(FopEngine fop, FopStatus status) {
+                statuses.add(status);
+            }
+        });
+        return engine;
+    }
+
+    private static FopStatus statusFor(BlockingQueue<FopStatus> statuses, FopEvent.EventNumber event)
+            throws InterruptedException {
+        FopStatus status;
+        do {
+            status = take(statuses);
+        } while (status.getEvent() != event);
+        return status;
     }
 
     @Test
