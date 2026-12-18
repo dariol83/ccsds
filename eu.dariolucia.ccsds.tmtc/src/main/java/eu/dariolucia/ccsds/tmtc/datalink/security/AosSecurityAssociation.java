@@ -37,7 +37,7 @@ public final class AosSecurityAssociation {
     public static AosFrameConfiguration configure(AosFrameConfiguration configuration) {
         return new AosFrameConfiguration(configuration.isFrameHeaderErrorControlPresent(), configuration.getInsertZoneLength(),
                 configuration.getUserDataType(), configuration.isOcfPresent(), configuration.isFecfPresent(),
-                HEADER_LENGTH, TRAILER_LENGTH);
+                HEADER_LENGTH, TRAILER_LENGTH).withDataFieldReadable(false);
     }
 
     /** Sending state for one managed association. */
@@ -49,6 +49,13 @@ public final class AosSecurityAssociation {
          */
         public Sender(int spi, byte[] key, byte[] lastIv) {
             super(GcmSecurityAssociation.Profile.AOS, spi, key, lastIv);
+        }
+
+        @Override
+        public AosTransferFrame protect(AosTransferFrame frame) {
+            // The input bytes still contain the clear data field. Disable
+            // pointer interpretation when rebuilding the encrypted image.
+            return super.protect(frame.withDataFieldReadable(false));
         }
     }
 

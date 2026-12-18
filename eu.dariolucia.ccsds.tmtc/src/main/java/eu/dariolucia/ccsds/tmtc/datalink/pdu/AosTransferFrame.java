@@ -78,6 +78,7 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
         IDLE
     }
 
+    private final AosFrameConfiguration configuration;
     private final UserDataType userDataType;
 
     private final boolean frameHeaderErrorControlPresent; // if present, 2 octets
@@ -112,6 +113,7 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      */
     public AosTransferFrame(byte[] frame, AosFrameConfiguration configuration) {
         super(frame, configuration.isFecfPresent());
+        this.configuration = configuration;
         this.ocfPresent = configuration.isOcfPresent();
         this.frameHeaderErrorControlPresent = configuration.isFrameHeaderErrorControlPresent();
         this.transferFrameInsertZoneLength = configuration.getInsertZoneLength();
@@ -158,27 +160,22 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
         // Compute the length of the data field
         dataFieldLength = frame.length - dataFieldStart - securityTrailerLength - (ocfPresent ? 4 : 0) - (fecfPresent ? 2 : 0);
 
-        in.position(dataFieldStart);
-
-        // Depending on the userDataType
-        switch(userDataType) {
-            case M_PDU:
-                twoOctets = in.getShort();
-                firstHeaderPointer = (short) (twoOctets & (short) 0x07FF);
-                packetZoneStart = (short) (dataFieldStart + 2);
+        // Locate both zones from the layout. Their pointers are only meaningful
+        // once the corresponding data field is readable.
+        if (userDataType == UserDataType.M_PDU) {
+            packetZoneStart = (short) (dataFieldStart + 2);
+            if (configuration.isDataFieldReadable()) {
+                firstHeaderPointer = (short) (in.getShort(dataFieldStart) & 0x07FF);
                 noStartPacket = firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_NO_PACKET;
-                idleFrame = firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_IDLE;
-                break;
-            case B_PDU:
-                twoOctets = in.getShort();
-                bitstreamDataPointer = (short) (twoOctets & (short) 0x3FFF);
-                bitstreamDataZoneStart = (short) (dataFieldStart + 2);
+                idleFrame |= firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_IDLE;
+            }
+        } else if (userDataType == UserDataType.B_PDU) {
+            bitstreamDataZoneStart = (short) (dataFieldStart + 2);
+            if (configuration.isDataFieldReadable()) {
+                bitstreamDataPointer = (short) (in.getShort(dataFieldStart) & 0x3FFF);
                 bitstreamAllValid = bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_ALL_DATA;
-                idleFrame = bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE;
-                break;
-            default:
-                // Do nothing
-                break;
+                idleFrame |= bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE;
+            }
         }
 
         // OCF
@@ -343,8 +340,10 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * This method returns the first header pointer value, in case of M_PDU type.
      *
      * @return the first header pointer value
+     * @throws IllegalStateException if the data field is opaque
      */
     public short getFirstHeaderPointer() {
+        requireReadableDataField();
         return firstHeaderPointer;
     }
 
@@ -352,8 +351,10 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * This method returns whether the frame contains no start of a packet.
      *
      * @return true if the frame contains no start of a packet
+     * @throws IllegalStateException if the data field is opaque
      */
     public boolean isNoStartPacket() {
+        requireReadableDataField();
         return noStartPacket;
     }
 
@@ -361,8 +362,10 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * This method returns the value of the bitstream pointer, in case of B_PDU type.
      *
      * @return the bitstream data pointer
+     * @throws IllegalStateException if the data field is opaque
      */
     public short getBitstreamDataPointer() {
+        requireReadableDataField();
         return bitstreamDataPointer;
     }
 
@@ -387,6 +390,7 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
     }
 
     public boolean isBitstreamAllValid() {
+        requireReadableDataField();
         return bitstreamAllValid;
     }
 
@@ -394,9 +398,10 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * This method returns a copy of the complete bitstream data zone.
      *
      * @return a copy of the bitstream data zone
-     * @throws IllegalStateException if the frame has no B_PDU type
+     * @throws IllegalStateException if the frame has no B_PDU type or the data field is opaque
      */
     public byte[] getBitstreamDataZoneCopy() {
+        requireReadableDataField();
         if(userDataType == UserDataType.B_PDU) {
             return Arrays.copyOfRange(frame, bitstreamDataZoneStart, bitstreamDataZoneStart + getBitstreamDataZoneLength());
         } else {
@@ -408,9 +413,10 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
      * This method returns a copy of the complete packet zone.
      *
      * @return a copy of the packet zone
-     * @throws IllegalStateException if the frame has no M_PDU type
+     * @throws IllegalStateException if the frame has no M_PDU type or the data field is opaque
      */
     public byte[] getPacketZoneCopy() {
+        requireReadableDataField();
         if(userDataType == UserDataType.M_PDU) {
             return Arrays.copyOfRange(frame, packetZoneStart, packetZoneStart + getPacketZoneLength());
         } else {
@@ -508,12 +514,43 @@ public class AosTransferFrame extends AbstractTransferFrame implements TransferF
                 '}';
     }
 
+    /** @return whether embedded data-field headers are available for interpretation */
+    public boolean isDataFieldDecoded() {
+        return configuration.isDataFieldReadable();
+    }
+
+    private void requireReadableDataField() {
+        if (!isDataFieldDecoded()) {
+            throw new IllegalStateException("The AOS data field is opaque until decoded");
+        }
+    }
+
+    /**
+     * Reinterprets this image using the selected data-field visibility.
+     *
+     * @param readable whether embedded data-field headers may be interpreted
+     * @return a frame with the same bytes and annotations
+     */
+    public AosTransferFrame withDataFieldReadable(boolean readable) {
+        return readable == isDataFieldDecoded() ? this : rebuild(frame, configuration.withDataFieldReadable(readable));
+    }
+
     @Override
     public AosTransferFrame withWireImage(byte[] wire) {
-        AosTransferFrame result = new AosTransferFrame(wire, new AosFrameConfiguration(frameHeaderErrorControlPresent, transferFrameInsertZoneLength,
-                userDataType, ocfPresent, fecfPresent, securityHeaderLength, securityTrailerLength));
+        return rebuild(wire, configuration);
+    }
+
+    @Override
+    public AosTransferFrame withDecodedWireImage(byte[] wire, int plaintextLength) {
+        if (plaintextLength != getDataFieldLength()) {
+            throw new IllegalArgumentException("Plaintext length disagrees with the managed frame layout");
+        }
+        return rebuild(wire, configuration.withDataFieldReadable(true));
+    }
+
+    private AosTransferFrame rebuild(byte[] wire, AosFrameConfiguration layout) {
+        AosTransferFrame result = new AosTransferFrame(wire, layout);
         getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
         return result;
     }
-
 }

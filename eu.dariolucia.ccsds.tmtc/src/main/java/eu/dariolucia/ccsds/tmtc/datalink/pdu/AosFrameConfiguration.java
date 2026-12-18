@@ -30,6 +30,7 @@ public final class AosFrameConfiguration {
     private final boolean fecfPresent;
     private final int securityHeaderLength;
     private final int securityTrailerLength;
+    private final boolean dataFieldReadable;
 
     /**
      * Creates a layout with no security fields.
@@ -60,6 +61,13 @@ public final class AosFrameConfiguration {
     public AosFrameConfiguration(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength,
                                  UserDataType userDataType, boolean ocfPresent, boolean fecfPresent,
                                  int securityHeaderLength, int securityTrailerLength) {
+        this(frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent,
+                fecfPresent, securityHeaderLength, securityTrailerLength, true);
+    }
+
+    private AosFrameConfiguration(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength,
+                                  UserDataType userDataType, boolean ocfPresent, boolean fecfPresent,
+                                  int securityHeaderLength, int securityTrailerLength, boolean dataFieldReadable) {
         if (transferFrameInsertZoneLength < 0 || securityHeaderLength < 0 || securityTrailerLength < 0) {
             throw new IllegalArgumentException("Invalid AOS frame field length");
         }
@@ -70,6 +78,7 @@ public final class AosFrameConfiguration {
         this.fecfPresent = fecfPresent;
         this.securityHeaderLength = securityHeaderLength;
         this.securityTrailerLength = securityTrailerLength;
+        this.dataFieldReadable = dataFieldReadable;
     }
 
     /** @return whether the frame has header error control */
@@ -106,4 +115,23 @@ public final class AosFrameConfiguration {
     public int getSecurityTrailerLength() {
         return securityTrailerLength;
     }
+    /** @return whether the data field can be interpreted during frame decoding */
+    public boolean isDataFieldReadable() {
+        return dataFieldReadable;
+    }
+
+    /**
+     * Configures when the data field may be interpreted independently of the
+     * presence of security fields. Set this to false when decoding encrypted
+     * wire frames. Clear and authentication-only layouts may leave it enabled.
+     *
+     * @param readable whether the frame carries a readable data field
+     * @return the corresponding managed layout
+     */
+    public AosFrameConfiguration withDataFieldReadable(boolean readable) {
+        return readable == dataFieldReadable ? this : new AosFrameConfiguration(frameHeaderErrorControlPresent,
+                transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent,
+                securityHeaderLength, securityTrailerLength, readable);
+    }
+
 }

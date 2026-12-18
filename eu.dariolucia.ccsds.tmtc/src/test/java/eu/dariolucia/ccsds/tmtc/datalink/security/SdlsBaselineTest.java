@@ -18,6 +18,7 @@
 package eu.dariolucia.ccsds.tmtc.datalink.security;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TransferFrameReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.*;
 import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor.Failure;
 import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor.VerificationException;
@@ -25,7 +26,9 @@ import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -59,6 +62,44 @@ class SdlsBaselineTest {
         assertArrayEquals(hex("01A7"), Arrays.copyOfRange(clear.getFrame(), 6, 8));
         assertNotEquals(wire.getFecf(), clear.getFecf());
         assertFailure(Failure.REPLAY_WINDOW, () -> receiver.processSecurityFrame(wire));
+    }
+
+    @Test
+    void aosRoutesProtectedFrameEvenWhenCiphertextMatchesIdlePointer() throws Exception {
+        AosFrameConfiguration layout = AosSecurityAssociation.configure(
+                new AosFrameConfiguration(false, 0, AosTransferFrame.UserDataType.M_PDU, false, false));
+        byte[] raw = new byte[6 + 14 + 4 + 16];
+        raw[0] = 0x40;
+        raw[1] = 0x25; // User VC 37.
+        raw[21] = 1;   // Plaintext First Header Pointer.
+        byte[] key = new byte[32];
+        byte[] beforeIv = new byte[12];
+        ByteBuffer.wrap(beforeIv).putInt(8, 733);
+        AosTransferFrame wire = new AosSecurityAssociation.Sender(1, key, beforeIv)
+                .protect(new AosTransferFrame(raw, layout.withDataFieldReadable(true)));
+        assertEquals(AosTransferFrame.AOS_M_PDU_FIRST_HEADER_POINTER_IDLE,
+                ByteBuffer.wrap(wire.getDataFieldCopy()).getShort() & 0x07FF);
+
+        TransferFrameReceiver<AosTransferFrame> route = new TransferFrameReceiver<>();
+        List<AosTransferFrame> delivered = new ArrayList<>();
+        route.registerVirtualChannel(wire.getSpacecraftId(), wire.getVirtualChannelId(), delivered::add);
+        route.accept(new AosTransferFrame(wire.getFrameCopy(), layout));
+        assertEquals(1, delivered.size());
+        assertFalse(wire.isDataFieldDecoded());
+        assertThrows(IllegalStateException.class, wire::getFirstHeaderPointer);
+
+        AosTransferFrame clear = new AosSecurityAssociation.Receiver(1, key, beforeIv, 1)
+                .processSecurityFrame(delivered.get(0));
+        assertTrue(clear.isDataFieldDecoded());
+        assertEquals(1, clear.getFirstHeaderPointer());
+        assertFalse(clear.isIdleFrame());
+
+        AosFrameConfiguration plain = new AosFrameConfiguration(false, 0, AosTransferFrame.UserDataType.M_PDU, false, false);
+        byte[] idleBytes = {0x40, 0x25, 0, 0, 0, 0, 7, (byte) 0xFE, 0};
+        AosTransferFrame idle = new AosTransferFrame(idleBytes, plain);
+        assertTrue(idle.isIdleFrame());
+        route.accept(idle);
+        assertEquals(1, delivered.size());
     }
 
     @Test
