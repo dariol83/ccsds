@@ -18,6 +18,9 @@
 package eu.dariolucia.ccsds.tmtc.datalink.security;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
+import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
+
+import java.nio.ByteBuffer;
 
 /** Application-defined security processing for managed USLP security fields. */
 public interface UslpSecurityProcessor {
@@ -34,6 +37,26 @@ public interface UslpSecurityProcessor {
          * @param wire mutable output confined to the security header, TFDF and security trailer
          */
         void applySecurity(UslpTransferFrame layout, byte[] wire);
+
+        /**
+         * Protects an assembled frame and recomputes its FECF when present.
+         *
+         * @param frame frame with a clear TFDF, reserved security fields and final header values
+         * @return the protected frame, preserving the original frame and its annotations
+         * @throws IllegalArgumentException if the frame has no managed security fields
+         */
+        default UslpTransferFrame protect(UslpTransferFrame frame) {
+            if (!frame.isSdlsProtected()) {
+                throw new IllegalArgumentException("Frame has no managed security fields");
+            }
+            byte[] wire = frame.getFrameCopy();
+            applySecurity(frame, wire);
+            if (frame.isFecfPresent()) {
+                int offset = wire.length - 2;
+                ByteBuffer.wrap(wire).putShort(offset, Crc16Algorithm.getCrc16(wire, 0, offset));
+            }
+            return frame.withWireImage(wire);
+        }
     }
 
     /** Verifies wire data and provides the clear TFDF for protocol parsing. */

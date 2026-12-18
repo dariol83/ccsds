@@ -21,7 +21,6 @@ import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -30,12 +29,11 @@ import java.util.Objects;
 /**
  * Builds a USLP transfer frame from a complete, caller-supplied data zone.
  * Fixed-length frames require the caller to supply any idle fill as part of the data zone.
- * When enabled, SDLS protects the TFDF before FECF generation.
+ * Security fields are copied as opaque bytes supplied by the caller.
  */
 public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<UslpTransferFrame> {
 
     private final UslpFrameConfiguration configuration;
-    private final UslpSecurityProcessor.Sender security;
     private int spacecraftId;
     private boolean destination;
     private int vcId;
@@ -56,16 +54,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
      * @param configuration managed wire parameters for the VC
      */
     public UslpTransferFrameBuilder(UslpFrameConfiguration configuration) {
-        this(configuration, null);
-    }
-
-    /**
-     * @param configuration managed wire parameters for the VC
-     * @param security sending association for the frame format being built, or null without SDLS
-     */
-    public UslpTransferFrameBuilder(UslpFrameConfiguration configuration, UslpSecurityProcessor.Sender security) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.security = security;
     }
 
     /**
@@ -132,7 +121,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
     }
 
     /**
-     * Supplies opaque security fields when the caller provides the wire TFDF.
+     * Supplies opaque security fields for the managed wire layout.
      *
      * @param header security header bytes
      * @param trailer security trailer bytes
@@ -151,7 +140,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
      * @return the assembled frame
      */
     public UslpTransferFrame buildWithWireDataField(byte[] wireDataField) {
-        return buildOrdinary(wireDataField.clone(), false);
+        return buildOrdinary(wireDataField.clone());
     }
 
     /**
@@ -367,10 +356,10 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
             tfdf.putShort((short) pointer);
         }
         tfdf.put(dataZone);
-        return buildOrdinary(tfdf.array(), true);
+        return buildOrdinary(tfdf.array());
     }
 
-    private UslpTransferFrame buildOrdinary(byte[] tfdf, boolean allowProcessor) {
+    private UslpTransferFrame buildOrdinary(byte[] tfdf) {
         int countLength = configuration.getFrameCountLength(expedited);
         if ((countLength != 0 && frameCount < 0) || insertZone.length != configuration.getInsertZoneLength()
                 || (ocf == null && configuration.getOcfPolicy() == UslpFrameConfiguration.OcfPolicy.REQUIRED)) {
@@ -384,10 +373,6 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
                 || (configuration.isFixedLength() && frameLength != configuration.getFrameLengthLimit())) {
             throw new IllegalArgumentException("Frame size disagrees with managed length");
         }
-        if (!allowProcessor && security != null) {
-            throw new IllegalStateException("Wire TFDF assembly requires caller-supplied security fields");
-        }
-
         ByteBuffer output = ByteBuffer.allocate(frameLength);
         // The least significant bit of the address is zero for an ordinary primary header.
         output.putInt(address());
@@ -408,13 +393,6 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
     }
 
     private void putSecurityField(ByteBuffer output, int length, byte[] field) {
-        if (security != null) {
-            if (field.length != 0) {
-                throw new IllegalStateException("Supply security fields or a processor");
-            }
-            output.position(output.position() + length);
-            return;
-        }
         if (field.length != length) {
             throw new IllegalStateException("Security field length disagrees with the managed frame layout");
         }
@@ -423,26 +401,7 @@ public final class UslpTransferFrameBuilder implements ITransferFrameBuilder<Usl
 
     private UslpTransferFrame finish(byte[] wire, boolean fecfPresent) {
         writeFecf(wire, fecfPresent);
-        UslpTransferFrame frame = new UslpTransferFrame(wire, configuration);
-        return frame.isSdlsProtected() && security != null ? applySecurity(frame, security) : frame;
-    }
-
-    /**
-     * Applies the supplied processor to an initialized frame with reserved security fields
-     * and recomputes the FECF. The original frame bytes are preserved.
-     *
-     * @param frame initialized frame with a clear TFDF and final header fields
-     * @param processor sending security processor for this frame
-     * @return the processed wire frame
-     */
-    public static UslpTransferFrame applySecurity(UslpTransferFrame frame, UslpSecurityProcessor.Sender processor) {
-        if (!frame.isSdlsProtected()) {
-            throw new IllegalArgumentException("Frame has no managed security fields");
-        }
-        byte[] wire = frame.getFrameCopy();
-        processor.applySecurity(frame, wire);
-        writeFecf(wire, frame.isFecfPresent());
-        return frame.withWireImage(wire);
+        return new UslpTransferFrame(wire, configuration);
     }
 
     private static void writeFecf(byte[] wire, boolean fecfPresent) {

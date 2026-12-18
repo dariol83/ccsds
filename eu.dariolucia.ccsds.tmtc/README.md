@@ -175,7 +175,7 @@ for each generated frame. The security field suppliers receive the managed
 length of their respective field, which can differ for truncated frames.
 To apply SDLS downstream, supply reserved fields of those lengths, for example
 `byte[]::new`, and pass the assembled frame to
-`UslpTransferFrameBuilder.applySecurity(frame, processor)` before channel coding.
+`processor.protect(frame)` before channel coding.
 The application selects the processor and reports security failures.
 
 On reception, the application checks `isValid()`, routes the decoded frame
@@ -204,7 +204,7 @@ sequence-controlled count must be one octet. The same FOP and FARM state machine
 serve TC and USLP. The USLP frame codecs continue to support wider managed
 counters for COP-none.
 
-- On transmission, configure `FopEngine.forFrames(UslpTransferFrame.class, ...)`
+- On transmission, configure `FopEngine`
   separately from the VC sender. Supply an admission predicate for the managed
   address and layout, and factories for Unlock and Set V(R) using
   `UslpTransferFrameBuilder`. Submit the frames assembled by the sender to
@@ -215,7 +215,7 @@ counters for COP-none.
   the final count so authentication covers the actual wire header. Send the FOP
   output to coding. Retransmissions reuse the finalized wire frame. Route
   received CLCWs to `FopEngine.clcw`.
-- On reception, configure a `FarmEngine.forFrames(UslpTransferFrame.class, ...)`
+- On reception, configure a `FarmEngine`
   with an admission predicate for the managed VC. Check the FECF status and
   managed address and layout before admission. Submit decoded wire frames to
   `FarmEngine.frameArrived` and use the FARM output for accepted user data.

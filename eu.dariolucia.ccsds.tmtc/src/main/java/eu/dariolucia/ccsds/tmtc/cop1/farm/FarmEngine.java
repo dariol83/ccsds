@@ -122,29 +122,18 @@ public class FarmEngine implements Supplier<Clcw> {
     }
 
     /**
-     * Creates a FARM using the supplied frame type and admission checks.
+     * Creates a FARM with caller-managed frame admission and delivery.
      *
-     * @param <F> managed COP-1 frame type
-     * @param frameClass runtime class of the managed frame type
      * @param virtualChannelId virtual channel controlled by this FARM
-     * @param validate admission check applied before the state machine
      * @param output consumer of accepted user data frames
      * @param retransmissionAllowed true if retransmission is enabled
      * @param bufferSize capacity of the delivery buffer
-     * @param windowWidth width of the FARM sliding window
+     * @param farmSlidingWindowWidth width of the FARM sliding window
      * @param initialState initial FARM state, or null for lockout
-     * @param initialSequence initial next expected sequence number
-     * @return the configured FARM
+     * @param initialReceiverFrameSequenceNumber initial next expected sequence number
+     * @param frameValidator admission check applied before the state machine
      */
-    public static <F extends AbstractCop1TransferFrame> FarmEngine forFrames(
-            Class<F> frameClass, int virtualChannelId, Predicate<F> validate, Consumer<? super F> output,
-            boolean retransmissionAllowed, int bufferSize, int windowWidth, FarmState initialState, int initialSequence) {
-        return new FarmEngine(virtualChannelId, frame -> output.accept(frameClass.cast(frame)),
-                retransmissionAllowed, bufferSize, windowWidth, initialState, initialSequence,
-                frame -> frameClass.isInstance(frame) && validate.test(frameClass.cast(frame)));
-    }
-
-    private FarmEngine(int virtualChannelId, Consumer<AbstractCop1TransferFrame> output, boolean retransmissionAllowed,
+    public FarmEngine(int virtualChannelId, Consumer<AbstractCop1TransferFrame> output, boolean retransmissionAllowed,
                        int bufferSize, int farmSlidingWindowWidth, FarmState initialState,
                        int initialReceiverFrameSequenceNumber, Predicate<AbstractCop1TransferFrame> frameValidator) {
         if(retransmissionAllowed && (farmSlidingWindowWidth < 2 || farmSlidingWindowWidth > 254)) { // 6.1.8.2

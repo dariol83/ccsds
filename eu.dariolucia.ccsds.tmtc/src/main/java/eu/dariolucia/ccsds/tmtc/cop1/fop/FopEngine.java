@@ -26,7 +26,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -188,31 +187,19 @@ public class FopEngine {
     }
 
     /**
-     * Creates a FOP that finalizes frames when the state machine first releases them.
+     * Creates a FOP for caller-managed frame admission and first-release finalization.
      * Retransmission reuses the finalized frame held in the sent queue.
      *
-     * @param <F> the managed COP-1 frame type
-     * @param frameClass runtime class of the managed frame type
      * @param virtualChannelId virtual channel controlled by this FOP
-     * @param validate predicate for admissible user data frames
-     * @param unlock factory for a BC Unlock frame
-     * @param setVr factory for a BC Set V(R) frame
-     * @param prepare finalizer taking the frame and assigned AD count, or -1 for a bypass frame
+     * @param nextVirtualChannelFrameCounterGetter reads the next AD sequence number
+     * @param nextVirtualChannelFrameCounterSetter updates the next AD sequence number
+     * @param bcFrameUnlockFactory supplies a BC Unlock frame
+     * @param bcFrameSetVrFactory supplies a BC Set V(R) frame
      * @param output lower-layer transmission function returning acceptance
-     * @return the configured FOP
+     * @param frameValidator checks whether a user frame can enter the state machine
+     * @param prepareFrame finalizes a frame on first release. Its sequence argument is -1 for bypass frames
      */
-    public static <F extends AbstractCop1TransferFrame> FopEngine forFrames(
-            Class<F> frameClass, int virtualChannelId, Predicate<F> validate, Supplier<F> unlock,
-            IntFunction<F> setVr, BiFunction<F, Integer, F> prepare, Function<? super F, Boolean> output) {
-        AtomicInteger nextSequence = new AtomicInteger();
-        Objects.requireNonNull(output, "output");
-        return new FopEngine(virtualChannelId, nextSequence::get, nextSequence::set, unlock, setVr,
-                frame -> output.apply(frameClass.cast(frame)),
-                frame -> frameClass.isInstance(frame) && validate.test(frameClass.cast(frame)),
-                (frame, sequence) -> prepare.apply(frameClass.cast(frame), sequence));
-    }
-
-    private FopEngine(int virtualChannelId, Supplier<Integer> nextVirtualChannelFrameCounterGetter,
+    public FopEngine(int virtualChannelId, Supplier<Integer> nextVirtualChannelFrameCounterGetter,
                       Consumer<Integer> nextVirtualChannelFrameCounterSetter,
                       Supplier<? extends AbstractCop1TransferFrame> bcFrameUnlockFactory,
                       IntFunction<? extends AbstractCop1TransferFrame> bcFrameSetVrFactory,

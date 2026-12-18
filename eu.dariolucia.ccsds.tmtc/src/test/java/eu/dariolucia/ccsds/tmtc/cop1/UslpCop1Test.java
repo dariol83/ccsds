@@ -45,6 +45,7 @@ import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -301,24 +302,24 @@ class UslpCop1Test {
     private static FopEngine fop(UslpFrameConfiguration profile, UslpSecurityProcessor.Sender security,
                                  Function<UslpTransferFrame, Boolean> output) {
         long[] expeditedCount = {0};
-        return FopEngine.forFrames(UslpTransferFrame.class, VC, frame -> frame.isValid()
-                        && frame.getSpacecraftId() == SPACECRAFT && frame.getVirtualChannelId() == VC
-                        && frame.isDestination() && frame.isCop1Enabled(),
+        AtomicInteger nextSequence = new AtomicInteger();
+        return new FopEngine(VC, nextSequence::get, nextSequence::set,
                 () -> controlBuilder(profile).buildCop1Unlock(),
                 sequence -> controlBuilder(profile).buildCop1SetVr(sequence),
+                frame -> output.apply((UslpTransferFrame) frame),
+                UslpCop1Test::matchesManagedChannel,
                 (frame, sequence) -> {
-                    UslpTransferFrame sequenced = frame;
-                    int width = frame.getFrameCountLength();
+                    UslpTransferFrame sequenced = (UslpTransferFrame) frame;
+                    int width = sequenced.getFrameCountLength();
                     if (sequence >= 0) {
-                        sequenced = frame.withCop1FrameCount(sequence);
+                        sequenced = sequenced.withCop1FrameCount(sequence);
                     } else if (width > 0) {
                         // BC and BD share the expedited counter.
-                        sequenced = frame.withCop1FrameCount(expeditedCount[0]);
+                        sequenced = sequenced.withCop1FrameCount(expeditedCount[0]);
                         expeditedCount[0] = (expeditedCount[0] + 1) & ((1L << (8 * width)) - 1);
                     }
-                    return sequenced.isSdlsProtected()
-                            ? UslpTransferFrameBuilder.applySecurity(sequenced, security) : sequenced;
-                }, output);
+                    return sequenced.isSdlsProtected() ? security.protect(sequenced) : sequenced;
+                });
     }
 
     private static UslpTransferFrameBuilder controlBuilder(UslpFrameConfiguration profile) {
@@ -326,9 +327,14 @@ class UslpCop1Test {
     }
 
     private static FarmEngine farm(Consumer<UslpTransferFrame> output, int bufferSize, FarmState initialState) {
-        return FarmEngine.forFrames(UslpTransferFrame.class, VC, frame -> frame.isValid()
-                        && frame.getSpacecraftId() == SPACECRAFT && frame.isDestination() && frame.isCop1Enabled(),
-                output, true, bufferSize, 8, initialState, 0);
+        return new FarmEngine(VC, frame -> output.accept((UslpTransferFrame) frame),
+                true, bufferSize, 8, initialState, 0, UslpCop1Test::matchesManagedChannel);
+    }
+
+    private static boolean matchesManagedChannel(AbstractCop1TransferFrame frame) {
+        return frame instanceof UslpTransferFrame && frame.isValid()
+                && frame.getSpacecraftId() == SPACECRAFT && frame.getVirtualChannelId() == VC
+                && ((UslpTransferFrame) frame).isDestination() && ((UslpTransferFrame) frame).isCop1Enabled();
     }
 
     private static Consumer<UslpTransferFrame> resetAwareDelivery(UslpVirtualChannelReceiver receiver) {

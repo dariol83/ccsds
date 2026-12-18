@@ -78,10 +78,11 @@ class UslpSdlsTest {
     void fixedVectorProtectsTheTfdfAndPreservesWireFrameServices() throws Exception {
         byte[] insert = hex("1122");
         byte[] ocf = hex("12345678");
-        UslpTransferFrame sent = new UslpTransferFrameBuilder(FIXED, sending())
+        UslpTransferFrame sent = sending().protect(new UslpTransferFrameBuilder(FIXED)
+                .setSecurity(new byte[14], new byte[16])
                 .setAddress(SCID, false, VCID, 3).setSequence(false, false, 0x7E)
                 .setInsertZone(insert).setOcf(ocf)
-                .setDataZone(ACCESS_START, 5, 2, hex("0405060000")).build();
+                .setDataZone(ACCESS_START, 5, 2, hex("0405060000")).build());
         assertArrayEquals(FIXED_VECTOR, sent.getFrame());
         UslpTransferFrame wire = new UslpTransferFrame(FIXED_VECTOR, FIXED);
         assertTrue(wire.isValid());
@@ -112,9 +113,10 @@ class UslpSdlsTest {
 
     @Test
     void variableVectorCanBeVerifiedAfterOcfFinalization() throws Exception {
-        UslpTransferFrame sent = new UslpTransferFrameBuilder(VARIABLE, sending())
+        UslpTransferFrame sent = sending().protect(new UslpTransferFrameBuilder(VARIABLE)
+                .setSecurity(new byte[14], new byte[16])
                 .setAddress(SCID, false, VCID, 3).setSequence(false, false, 0x7E)
-                .setDataZone(UNSEGMENTED, 5, -1, hex("040506")).build();
+                .setDataZone(UNSEGMENTED, 5, -1, hex("040506")).build());
         assertArrayEquals(VARIABLE_VECTOR, sent.getFrame());
         UslpTransferFrame completed = UslpTransferFrameBuilder.completeVirtualChannelFrame(VARIABLE_VECTOR, VARIABLE, EMPTY,
                 hex("12345678"));
@@ -129,8 +131,7 @@ class UslpSdlsTest {
                 TRUNCATED_SPI, KEY, INITIAL_TRUNCATED_IV, true);
         UslpSecurityAssociation.Sender ordinarySender = sending();
         UslpVirtualChannelSender sender = sender(TRUNCATED);
-        UslpTransferFrame sent = UslpTransferFrameBuilder.applySecurity(
-                sender.sendTruncatedMapAccess(3, hex("040506")), truncatedSender);
+        UslpTransferFrame sent = truncatedSender.protect(sender.sendTruncatedMapAccess(3, hex("040506")));
         assertArrayEquals(TRUNCATED_VECTOR, sent.getFrame());
         assertFalse(sent.isFecfPresent());
         assertEquals(-1, sent.getVirtualChannelFrameCount());
@@ -254,10 +255,12 @@ class UslpSdlsTest {
     void requiresManagedSecurityAndStopsAtIvExhaustion() {
         byte[] nearlyExhausted = hex("1011121314151617FFFFFFFE");
         UslpSecurityAssociation.Sender truncated = new UslpSecurityAssociation.Sender(TRUNCATED_SPI, KEY, nearlyExhausted, true);
-        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(TRUNCATED, truncated).setAddress(SCID, false, VCID, 3);
-        builder.buildTruncated(new byte[3]);
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(TRUNCATED).setAddress(SCID, false, VCID, 3)
+                .setSecurity(new byte[6], new byte[16]);
+        UslpTransferFrame draft = builder.buildTruncated(new byte[3]);
+        truncated.protect(draft);
         assertArrayEquals(hex("1011121314151617FFFFFFFF"), truncated.getLastIv());
-        assertThrows(IllegalStateException.class, () -> builder.buildTruncated(new byte[3]));
+        assertThrows(IllegalStateException.class, () -> truncated.protect(draft));
         assertThrows(IllegalArgumentException.class, () -> new UslpFrameConfiguration(
                 false, 50, 0, true, OPTIONAL, 1, 1, 27).withSecurityLengths(14, 16, 6, 16));
         assertThrows(IllegalArgumentException.class, () -> new UslpVirtualChannelSender(VARIABLE, SCID, false, VCID));
@@ -320,7 +323,7 @@ class UslpSdlsTest {
 
     private static List<UslpTransferFrame> protect(List<UslpTransferFrame> frames,
                                                    UslpSecurityProcessor.Sender security) {
-        return frames.stream().map(frame -> UslpTransferFrameBuilder.applySecurity(frame, security))
+        return frames.stream().map(security::protect)
                 .collect(Collectors.toList());
     }
 
