@@ -60,7 +60,7 @@ Use one `UslpVirtualChannelSender` per VC to share frame counters across its MAP
 A send call publishes an entire batch to registered frame listeners in
 transmission order and returns those same frames. Shared `dispatch` uses the
 sequence-controlled VC Packet service on MAP ID zero. Use the constructor
-overload with default Insert Zone and OCF bytes when that dispatch path requires
+overload with Insert Zone and OCF suppliers when that dispatch path requires
 them. USLP batches leave no pending frame and report zero buffered bytes.
 Fixed frames pack
 Space and Encapsulation Packets across frame boundaries and fill the final
@@ -170,8 +170,13 @@ a lookup using the first four header octets, including MAP ID. The builder can
 assemble a complete externally supplied wire TFDF with `setSecurity` and
 `buildWithWireDataField`.
 
-Supply a `UslpSecurityProcessor.Sender` through the sender's per-frame supplier.
-The sender also samples Insert Zone and OCF suppliers for each generated frame.
+The VC sender samples Insert Zone, OCF and opaque security field suppliers
+for each generated frame. The security field suppliers receive the managed
+length of their respective field, which can differ for truncated frames.
+To apply SDLS downstream, supply reserved fields of those lengths, for example
+`byte[]::new`, and pass the assembled frame to
+`UslpTransferFrameBuilder.applySecurity(frame, processor)` before channel coding.
+The application selects the processor and reports security failures.
 
 On reception, the application checks `isValid()`, routes the decoded frame
 through FARM where configured, and selects a `UslpSecurityProcessor.Receiver`
@@ -199,16 +204,17 @@ sequence-controlled count must be one octet. The same FOP and FARM state machine
 serve TC and USLP. The USLP frame codecs continue to support wider managed
 counters for COP-none.
 
-- On transmission, call `UslpVirtualChannelSender.createFop` with the output
-  towards channel coding. Submit the data frames returned by the sender to
-  `FopEngine.transmit` in generation order, following the FOP acceptance
-  indications or the synchronous transmit result. On first release the FOP
-  assigns the sequence-controlled count modulo 256, applies the supplied
-  security processor to the final header and TFDF, and finalizes the FECF.
-  Initialized protected transfer requests carry a clear TFDF and reserved
-  security fields. Send the FOP output to coding, where retransmissions reuse
-  the finalized wire image. Route the VC's received
-  CLCWs to `FopEngine.clcw`.
+- On transmission, configure `FopEngine.forFrames(UslpTransferFrame.class, ...)`
+  separately from the VC sender. Supply an admission predicate for the managed
+  address and layout, and factories for Unlock and Set V(R) using
+  `UslpTransferFrameBuilder`. Submit the frames assembled by the sender to
+  `FopEngine.transmit` in generation order. In the FOP first-release finalizer,
+  apply the assigned AD count using `withCop1FrameCount`. The finalizer receives
+  `-1` for bypass frames. Assign BC and BD counts from the same expedited counter
+  if that field is present. For secured user frames, apply SDLS after assigning
+  the final count so authentication covers the actual wire header. Send the FOP
+  output to coding. Retransmissions reuse the finalized wire frame. Route
+  received CLCWs to `FopEngine.clcw`.
 - On reception, configure a `FarmEngine.forFrames(UslpTransferFrame.class, ...)`
   with an admission predicate for the managed VC. Check the FECF status and
   managed address and layout before admission. Submit decoded wire frames to

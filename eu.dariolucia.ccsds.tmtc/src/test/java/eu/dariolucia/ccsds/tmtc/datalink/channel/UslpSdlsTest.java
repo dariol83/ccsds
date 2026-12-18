@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration.OcfPolicy.*;
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule.*;
@@ -127,9 +128,9 @@ class UslpSdlsTest {
         UslpSecurityAssociation.Sender truncatedSender = new UslpSecurityAssociation.Sender(
                 TRUNCATED_SPI, KEY, INITIAL_TRUNCATED_IV, true);
         UslpSecurityAssociation.Sender ordinarySender = sending();
-        UslpVirtualChannelSender sender = new UslpVirtualChannelSender(TRUNCATED, SCID, false, VCID, null, null,
-                () -> (layout, wire) -> (layout.isTruncated() ? truncatedSender : ordinarySender).applySecurity(layout, wire));
-        UslpTransferFrame sent = sender.sendTruncatedMapAccess(3, hex("040506"));
+        UslpVirtualChannelSender sender = sender(TRUNCATED);
+        UslpTransferFrame sent = UslpTransferFrameBuilder.applySecurity(
+                sender.sendTruncatedMapAccess(3, hex("040506")), truncatedSender);
         assertArrayEquals(TRUNCATED_VECTOR, sent.getFrame());
         assertFalse(sent.isFecfPresent());
         assertEquals(-1, sent.getVirtualChannelFrameCount());
@@ -144,7 +145,7 @@ class UslpSdlsTest {
         UslpTransferFrame frame = new UslpTransferFrame(TRUNCATED_VECTOR, TRUNCATED);
         receiver.accept(frame);
         receiver.accept(frame);
-        sender.sendMapAccess(3, hex("0708"), true, EMPTY, null).forEach(receiver);
+        protect(sender.sendMapAccess(3, hex("0708"), true, EMPTY, null), ordinarySender).forEach(receiver);
         assertEquals(2, output.data.size());
         assertArrayEquals(hex("040506"), output.data.get(0));
         assertArrayEquals(hex("0708"), output.data.get(1));
@@ -158,8 +159,9 @@ class UslpSdlsTest {
         Output output = new Output();
         Consumer<UslpTransferFrame> receiver = securedReception(association, output, Map.of(3, Service.ACCESS, 2, Service.ACCESS));
         UslpVirtualChannelSender sender = sender(VARIABLE);
-        UslpTransferFrame first = sender.sendMapAccess(3, new byte[]{1}, false, EMPTY, null).get(0);
-        UslpTransferFrame second = sender.sendMapAccess(3, new byte[]{2}, false, EMPTY, null).get(0);
+        UslpSecurityAssociation.Sender security = sending();
+        UslpTransferFrame first = protect(sender.sendMapAccess(3, new byte[]{1}, false, EMPTY, null), security).get(0);
+        UslpTransferFrame second = protect(sender.sendMapAccess(3, new byte[]{2}, false, EMPTY, null), security).get(0);
 
         receiver.accept(changed(first, 22, false)); // Bad FECF: never enters SDLS.
         receiver.accept(changed(first, 9, true));   // SPI changed, FECF valid.
@@ -189,7 +191,8 @@ class UslpSdlsTest {
         Output packets = new Output();
         UslpVirtualChannelSender fixed = sender(FIXED);
         byte[] packet = hex("0001C0000005040506070809");
-        List<UslpTransferFrame> sent = fixed.sendVcPackets(List.of(new SpacePacket(packet, true)), false, hex("1122"), hex("12345678"));
+        List<UslpTransferFrame> sent = protect(
+                fixed.sendVcPackets(List.of(new SpacePacket(packet, true)), false, hex("1122"), hex("12345678")), sending());
         assertEquals(3, sent.size());
         UslpCltuCodec codec = new UslpCltuCodec(new UslpFrameBatch(8, (scid, vcid) -> FIXED), true);
         List<UslpTransferFrame> decoded = codec.decode(codec.encode(sent));
@@ -202,14 +205,15 @@ class UslpSdlsTest {
         UslpVirtualChannelSender variable = sender(VARIABLE);
         byte[] sdu = new byte[23];
         sdu[0] = 15;
-        List<UslpTransferFrame> access = variable.sendMapAccess(3, sdu, false, EMPTY, null);
+        UslpSecurityAssociation.Sender security = sending();
+        List<UslpTransferFrame> access = protect(variable.sendMapAccess(3, sdu, false, EMPTY, null), security);
         assertEquals(3, access.size());
         receiver.accept(access.get(0));
         receiver.accept(changed(access.get(1), 22, true));
         receiver.accept(access.get(2));
-        variable.sendMapAccess(3, sdu, false, EMPTY, null).forEach(receiver);
+        protect(variable.sendMapAccess(3, sdu, false, EMPTY, null), security).forEach(receiver);
         byte[] octets = hex("0102030405060708090A0B0C");
-        variable.sendMapOctetStream(4, octets, true, null).forEach(receiver);
+        protect(variable.sendMapOctetStream(4, octets, true, null), security).forEach(receiver);
         assertEquals(List.of(Failure.AUTHENTICATION), data.failures);
         assertArrayEquals(new long[]{1, 2, 1}, data.gaps.get(0));
         assertEquals(1, data.data.size());
@@ -269,13 +273,7 @@ class UslpSdlsTest {
         UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SCID, false, VCID,
                 () -> new byte[]{(byte) insert.getAndIncrement()},
                 () -> new byte[]{(byte) ocf.getAndIncrement(), 0, 0, 0},
-                () -> {
-                    byte value = (byte) security.getAndIncrement();
-                    return (layout, wire) -> {
-                        wire[layout.getSecurityHeaderStart()] = value;
-                        wire[layout.getSecurityHeaderStart() + 1] = (byte) layout.getMapId();
-                    };
-                });
+                length -> new byte[]{(byte) security.getAndIncrement(), 3, 0}, null);
         byte[] sdu = hex("01020304050607");
         List<UslpTransferFrame> sent = sender.sendMapAccess(3, sdu, false);
         assertEquals(4, sent.size());
@@ -315,10 +313,15 @@ class UslpSdlsTest {
     }
 
     private static UslpVirtualChannelSender sender(UslpFrameConfiguration profile) {
-        UslpSecurityAssociation.Sender association = sending();
         return new UslpVirtualChannelSender(profile, SCID, false, VCID,
                 profile.isFixedLength() ? () -> hex("1122") : null,
-                profile.isFixedLength() ? () -> hex("12345678") : null, () -> association);
+                profile.isFixedLength() ? () -> hex("12345678") : null, byte[]::new, byte[]::new);
+    }
+
+    private static List<UslpTransferFrame> protect(List<UslpTransferFrame> frames,
+                                                   UslpSecurityProcessor.Sender security) {
+        return frames.stream().map(frame -> UslpTransferFrameBuilder.applySecurity(frame, security))
+                .collect(Collectors.toList());
     }
 
     private static Consumer<UslpTransferFrame> securedReception(UslpSecurityProcessor.Receiver security,

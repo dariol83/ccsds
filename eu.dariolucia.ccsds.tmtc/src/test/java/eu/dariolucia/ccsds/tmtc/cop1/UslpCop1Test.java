@@ -46,6 +46,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame.Cop1ControlCommand.SET_VR;
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame.Cop1ControlCommand.UNLOCK;
@@ -100,7 +101,7 @@ class UslpCop1Test {
         byte[] iv = new byte[12];
         UslpSecurityAssociation.Sender association = new UslpSecurityAssociation.Sender(2, key, iv, false);
         UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
-                () -> association);
+                byte[]::new, byte[]::new);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SPACECRAFT, true, VC,
                 Map.of(0, UslpVirtualChannelReceiver.Service.ACCESS), 100);
         UslpSecurityAssociation.Receiver security = new UslpSecurityAssociation.Receiver(2, key, iv, false, 16);
@@ -124,7 +125,7 @@ class UslpCop1Test {
             }
         }, 8, FarmState.S1);
         farm.register((engine, status) -> reports.add(status));
-        FopEngine fop = sender.createFop(sent::add);
+        FopEngine fop = fop(profile, association, sent::add);
         fop.register(new ConfirmationObserver(confirmed));
 
         try {
@@ -222,7 +223,7 @@ class UslpCop1Test {
         farm.register((engine, status) -> reports.add(status));
         BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
         BlockingQueue<Object> confirmed = new LinkedBlockingQueue<>();
-        FopEngine fop = sender.createFop(sent::add);
+        FopEngine fop = fop(profile, null, sent::add);
         fop.register(new ConfirmationObserver(confirmed));
         try {
             fop.directive(null, FopDirective.SET_T1_INITIAL, 10);
@@ -258,16 +259,17 @@ class UslpCop1Test {
                 .withCop1().withSecurityLengths(3, 1);
         BlockingQueue<Long> runs = new LinkedBlockingQueue<>();
         UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
-                () -> (layout, wire) -> {
-                    // A fixture tag covering the assigned AD count.
-                    runs.add(layout.getVirtualChannelFrameCount());
-                    wire[layout.getSecurityHeaderStart()] = 42;
-                    wire[layout.getDataFieldStart() + layout.getDataFieldLength()] =
-                            (byte) layout.getVirtualChannelFrameCount();
-                });
+                byte[]::new, byte[]::new);
+        UslpSecurityProcessor.Sender security = (layout, wire) -> {
+            // A fixture tag covering the assigned AD count.
+            runs.add(layout.getVirtualChannelFrameCount());
+            wire[layout.getSecurityHeaderStart()] = 42;
+            wire[layout.getDataFieldStart() + layout.getDataFieldLength()] =
+                    (byte) layout.getVirtualChannelFrameCount();
+        };
         BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
         BlockingQueue<Object> confirmed = new LinkedBlockingQueue<>();
-        FopEngine fop = sender.createFop(sent::add);
+        FopEngine fop = fop(profile, security, sent::add);
         fop.register(new ConfirmationObserver(confirmed));
         try {
             fop.directive(null, FopDirective.SET_T1_INITIAL, 10);
@@ -278,6 +280,10 @@ class UslpCop1Test {
             assertEquals("init", take(confirmed));
             UslpTransferFrame draft = sender.sendMapAccess(0, new byte[]{1, 2}, false).get(0);
             assertTrue(runs.isEmpty());
+            assertArrayEquals(new byte[3], draft.getSecurityHeaderCopy());
+            assertArrayEquals(new byte[1], draft.getSecurityTrailerCopy());
+            assertArrayEquals(new byte[]{(byte) 0xE5, 1, 2}, draft.getWireDataFieldCopy());
+            assertTrue(draft.isValid());
             assertTrue(fop.transmit(draft, 2000));
             UslpTransferFrame first = take(sent);
             assertEquals(215L, take(runs));
@@ -290,6 +296,33 @@ class UslpCop1Test {
         } finally {
             fop.dispose();
         }
+    }
+
+    private static FopEngine fop(UslpFrameConfiguration profile, UslpSecurityProcessor.Sender security,
+                                 Function<UslpTransferFrame, Boolean> output) {
+        long[] expeditedCount = {0};
+        return FopEngine.forFrames(UslpTransferFrame.class, VC, frame -> frame.isValid()
+                        && frame.getSpacecraftId() == SPACECRAFT && frame.getVirtualChannelId() == VC
+                        && frame.isDestination() && frame.isCop1Enabled(),
+                () -> controlBuilder(profile).buildCop1Unlock(),
+                sequence -> controlBuilder(profile).buildCop1SetVr(sequence),
+                (frame, sequence) -> {
+                    UslpTransferFrame sequenced = frame;
+                    int width = frame.getFrameCountLength();
+                    if (sequence >= 0) {
+                        sequenced = frame.withCop1FrameCount(sequence);
+                    } else if (width > 0) {
+                        // BC and BD share the expedited counter.
+                        sequenced = frame.withCop1FrameCount(expeditedCount[0]);
+                        expeditedCount[0] = (expeditedCount[0] + 1) & ((1L << (8 * width)) - 1);
+                    }
+                    return sequenced.isSdlsProtected()
+                            ? UslpTransferFrameBuilder.applySecurity(sequenced, security) : sequenced;
+                }, output);
+    }
+
+    private static UslpTransferFrameBuilder controlBuilder(UslpFrameConfiguration profile) {
+        return new UslpTransferFrameBuilder(profile).setAddress(SPACECRAFT, true, VC, 0);
     }
 
     private static FarmEngine farm(Consumer<UslpTransferFrame> output, int bufferSize, FarmState initialState) {

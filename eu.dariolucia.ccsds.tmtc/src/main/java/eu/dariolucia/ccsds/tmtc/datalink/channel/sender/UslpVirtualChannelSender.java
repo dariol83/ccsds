@@ -17,12 +17,10 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender;
 
-import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
 import eu.dariolucia.ccsds.tmtc.transport.builder.EncapsulationPacketBuilder;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.IPacket;
@@ -33,7 +31,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -41,19 +39,20 @@ import java.util.function.Supplier;
  * MAPs of that VC so they share the two service-class counters. Callers must
  * serialize access to this sender. Each completed batch is published in order to
  * registered {@link IVirtualChannelSenderOutput} listeners and also returned by
- * the explicit VC and MAP batch methods.
+ * the explicit VC and MAP batch methods. Applications route those frames
+ * through any required COP-1 and security processing before channel coding.
  */
 public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender<UslpTransferFrame> {
 
     private static final int IDLE_VC_ID = 63;
-    private static final Object PENDING_SECURITY = new Object();
     private static final byte[] EMPTY = new byte[0];
 
     private final UslpFrameConfiguration configuration;
-    private final Supplier<? extends UslpSecurityProcessor.Sender> securitySupplier;
     private final boolean destination;
     private final Supplier<byte[]> insertZoneSupplier;
     private final Supplier<byte[]> ocfSupplier;
+    private final IntFunction<byte[]> securityHeaderSupplier;
+    private final IntFunction<byte[]> securityTrailerSupplier;
     private final int dataZoneCapacity;
     private final long[] nextCount = new long[2];
     private int idleShiftRegister = -1;
@@ -65,14 +64,27 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      * @param virtualChannelId user-data VC ID from 0 to 62, or 63 for fixed-length idle frames
      */
     public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
-                            int virtualChannelId) {
-        this(configuration, spacecraftId, destination, virtualChannelId, null, null, null);
+                                    int virtualChannelId) {
+        this(configuration, spacecraftId, destination, virtualChannelId, null, null);
     }
 
     /**
-     * Configures per-frame suppliers for the managed fields and security processor.
-     * Byte suppliers are sampled for each generated frame. A protected COP-1 user
-     * frame obtains its security processor on first release by FOP.
+     * @param configuration managed frame parameters
+     * @param spacecraftId unsigned spacecraft ID
+     * @param destination whether the spacecraft is the destination
+     * @param virtualChannelId VC ID
+     * @param insertZoneSupplier Insert Zone contents, or null when absent
+     * @param ocfSupplier OCF contents, or null when absent
+     */
+    public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
+                                    int virtualChannelId, Supplier<byte[]> insertZoneSupplier, Supplier<byte[]> ocfSupplier) {
+        this(configuration, spacecraftId, destination, virtualChannelId, insertZoneSupplier, ocfSupplier, null, null);
+    }
+
+    /**
+     * Configures per-frame suppliers for managed fields. Each security supplier
+     * receives the field's managed length for the frame being built. Applications
+     * applying security downstream can supply reserved fields of those lengths.
      *
      * @param configuration managed frame parameters
      * @param spacecraftId unsigned spacecraft ID
@@ -80,12 +92,14 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      * @param virtualChannelId VC ID
      * @param insertZoneSupplier Insert Zone contents, or null when absent
      * @param ocfSupplier OCF contents, or null when absent
-     * @param securitySupplier sending processor for protected frames, or null when absent
+     * @param securityHeaderSupplier opaque security header bytes, or null when absent
+     * @param securityTrailerSupplier opaque security trailer bytes, or null when absent
      */
     public UslpVirtualChannelSender(UslpFrameConfiguration configuration, int spacecraftId, boolean destination,
                                     int virtualChannelId, Supplier<byte[]> insertZoneSupplier,
                                     Supplier<byte[]> ocfSupplier,
-                                    Supplier<? extends UslpSecurityProcessor.Sender> securitySupplier) {
+                                    IntFunction<byte[]> securityHeaderSupplier,
+                                    IntFunction<byte[]> securityTrailerSupplier) {
         super(spacecraftId, virtualChannelId, Objects.requireNonNull(configuration, "configuration").isFecfPresent());
         this.configuration = configuration;
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > IDLE_VC_ID) {
@@ -94,13 +108,20 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
         if (virtualChannelId == IDLE_VC_ID && !configuration.isFixedLength()) {
             throw new IllegalArgumentException("USLP idle VC requires a fixed-length profile");
         }
-        boolean protectedFrames = configuration.getSecurityHeaderLength(false) > 0
+        boolean securityHeaderPresent = configuration.getSecurityHeaderLength(false) > 0
                 || configuration.getSecurityHeaderLength(true) > 0;
-        if (protectedFrames && (securitySupplier == null || virtualChannelId == IDLE_VC_ID)) {
-            throw new IllegalArgumentException("Protected USLP user frames require a sending security supplier");
+        boolean securityTrailerPresent = configuration.getSecurityTrailerLength(false) > 0
+                || configuration.getSecurityTrailerLength(true) > 0;
+        if ((securityHeaderPresent && securityHeaderSupplier == null)
+                || (securityTrailerPresent && securityTrailerSupplier == null)) {
+            throw new IllegalArgumentException("USLP security fields require suppliers for their managed lengths");
         }
+        if (virtualChannelId == IDLE_VC_ID && (securityHeaderPresent || securityTrailerPresent)) {
+            throw new IllegalArgumentException("USLP idle frames cannot carry security fields");
+        }
+        this.securityHeaderSupplier = securityHeaderSupplier;
+        this.securityTrailerSupplier = securityTrailerSupplier;
         this.destination = destination;
-        this.securitySupplier = securitySupplier;
         this.insertZoneSupplier = insertZoneSupplier;
         this.ocfSupplier = ocfSupplier;
         this.dataZoneCapacity = dataZoneCapacity(false, ocfSupplier != null);
@@ -114,68 +135,6 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
                 .setSequence(expedited, false, countLength == 0 ? -1 : 0)
                 .setOcf(includeOcf ? new byte[4] : null)
                 .getFreeUserDataLength();
-    }
-
-    /**
-     * Creates the COP-1 FOP for this VC. Pass the frames produced by the VC sender
-     * to the FOP in generation order and use the FOP output for channel coding.
-     * Protected transfer requests contain the clear TFDF and reserved security fields.
-     * The FOP assigns the sequence number on first release, then applies security and
-     * retains the finalized frame for retransmission. Supply the FOP output to coding.
-     * The caller owns the FOP lifecycle.
-     *
-     * @param output lower-layer function returning true when it accepts the frame
-     * @return the FOP for this virtual channel
-     * @throws IllegalStateException if the VC configuration has no COP-1
-     */
-    public FopEngine createFop(Function<? super UslpTransferFrame, Boolean> output) {
-        if (!configuration.isCop1Enabled() || getVirtualChannelId() == IDLE_VC_ID) {
-            throw new IllegalStateException("USLP COP-1 requires a managed user VC");
-        }
-        if ((configuration.getInsertZoneLength() != 0 && insertZoneSupplier == null)
-                || (configuration.getOcfPolicy() == UslpFrameConfiguration.OcfPolicy.REQUIRED && ocfSupplier == null)) {
-            throw new IllegalStateException("USLP COP-1 control frames require managed field suppliers");
-        }
-        // BC and BD share the expedited count. Only the FOP thread assigns it.
-        int width = configuration.getFrameCountLength(true);
-        long mask = (1L << (8 * width)) - 1;
-        long[] expeditedCount = {0};
-        return FopEngine.forFrames(UslpTransferFrame.class, getVirtualChannelId(), this::matchesCop1Channel,
-                () -> newControlFrameBuilder().buildCop1Unlock(),
-                sequence -> newControlFrameBuilder().buildCop1SetVr(sequence),
-                (frame, sequence) -> {
-                    UslpTransferFrame completed = frame;
-                    if (frame.getFrameCountLength() != 0) {
-                        if (sequence >= 0) {
-                            completed = frame.withCop1FrameCount(sequence);
-                        } else {
-                            completed = frame.withCop1FrameCount(expeditedCount[0]);
-                            expeditedCount[0] = (expeditedCount[0] + 1) & mask;
-                        }
-                    }
-                    if (completed.isSdlsProtected()) {
-                        completed = UslpTransferFrameBuilder.applySecurity(completed, getSecurityProcessor());
-                        completed.clearAnnotationValue(PENDING_SECURITY);
-                    }
-                    return completed;
-                }, output);
-    }
-
-    private boolean matchesCop1Channel(UslpTransferFrame frame) {
-        return frame.isValid() && frame.isCop1Enabled() && frame.getSpacecraftId() == getSpacecraftId()
-                && frame.isDestination() == destination && frame.getVirtualChannelId() == getVirtualChannelId()
-                && frame.getSecurityHeaderLength() == configuration.getSecurityHeaderLength(frame.isTruncated())
-                && frame.getSecurityTrailerLength() == configuration.getSecurityTrailerLength(frame.isTruncated())
-                && (!frame.isSdlsProtected() || frame.getAnnotationValue(PENDING_SECURITY) == this)
-                && (frame.isTruncated() ? frame.getLength() == configuration.getTruncatedFrameLength()
-                : frame.getFrameCountLength() == configuration.getFrameCountLength(frame.isExpedited()));
-    }
-
-    private UslpTransferFrameBuilder newControlFrameBuilder() {
-        return new UslpTransferFrameBuilder(configuration)
-                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), 0)
-                .setInsertZone(insertZoneSupplier == null ? EMPTY : insertZoneSupplier.get())
-                .setOcf(ocfSupplier == null ? null : ocfSupplier.get());
     }
 
     /**
@@ -406,7 +365,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      */
     public UslpTransferFrame sendTruncatedMapAccess(int mapId, byte[] sdu) {
         requireUserDataChannel();
-        UslpTransferFrame frame = markPendingSecurity(newDataBuilder(mapId, true).buildTruncated(sdu));
+        UslpTransferFrame frame = newDataBuilder(mapId, true).buildTruncated(sdu);
         notifyTransferFrameGenerated(frame, 0);
         return frame;
     }
@@ -461,28 +420,13 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
         return new Batch(mapId, expedited, insertZone, ocf);
     }
 
-    private UslpSecurityProcessor.Sender getSecurityProcessor() {
-        return Objects.requireNonNull(securitySupplier.get(), "USLP security supplier returned no processor");
-    }
-
     private UslpTransferFrameBuilder newDataBuilder(int mapId, boolean truncated) {
-        int header = configuration.getSecurityHeaderLength(truncated);
-        int trailer = configuration.getSecurityTrailerLength(truncated);
-        boolean pending = header != 0 && configuration.isCop1Enabled();
-        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(configuration,
-                header == 0 || pending ? null : getSecurityProcessor())
-                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId);
-        if (pending) {
-            builder.setSecurity(new byte[header], new byte[trailer]);
-        }
-        return builder;
-    }
-
-    private UslpTransferFrame markPendingSecurity(UslpTransferFrame frame) {
-        if (configuration.isCop1Enabled() && frame.isSdlsProtected()) {
-            frame.setAnnotationValue(PENDING_SECURITY, this);
-        }
-        return frame;
+        int headerLength = configuration.getSecurityHeaderLength(truncated);
+        int trailerLength = configuration.getSecurityTrailerLength(truncated);
+        return new UslpTransferFrameBuilder(configuration)
+                .setAddress(getSpacecraftId(), destination, getVirtualChannelId(), mapId)
+                .setSecurity(headerLength == 0 ? EMPTY : securityHeaderSupplier.apply(headerLength),
+                        trailerLength == 0 ? EMPTY : securityTrailerSupplier.apply(trailerLength));
     }
 
     private void requireUserDataChannel() {
@@ -543,7 +487,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
                     .setInsertZone(insertZone == null ? EMPTY : insertZone.get())
                     .setOcf(ocf == null ? null : ocf.get())
                     .setDataZone(rule, upid, pointer, data).build();
-            frames.add(markPendingSecurity(frame));
+            frames.add(frame);
         }
 
         private List<UslpTransferFrame> publish() {
