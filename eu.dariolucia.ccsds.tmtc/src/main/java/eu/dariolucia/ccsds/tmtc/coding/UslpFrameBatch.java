@@ -21,11 +21,13 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.IntFunction;
 
 /**
  * Delimits a USLP data unit exchanged with the coding sublayer. Frames are contiguous
@@ -34,13 +36,21 @@ import java.util.function.BiFunction;
  */
 public final class UslpFrameBatch {
     private final int maximumFrames;
-    private final BiFunction<Integer, Integer, UslpFrameConfiguration> profiles;
+    private final IntFunction<UslpFrameConfiguration> profiles;
 
     /**
      * @param maximumFrames managed maximum number of frames per coding data unit
      * @param profiles configuration lookup by spacecraft ID and VC ID, returning null for an unknown channel
      */
     public UslpFrameBatch(int maximumFrames, BiFunction<Integer, Integer, UslpFrameConfiguration> profiles) {
+        this(maximumFrames, address -> profiles.apply((address >>> 12) & 0xFFFF, (address >>> 5) & 0x3F));
+    }
+
+    /**
+     * @param maximumFrames managed maximum number of frames per coding data unit
+     * @param profiles configuration lookup keyed by the first four header octets in network order
+     */
+    public UslpFrameBatch(int maximumFrames, IntFunction<UslpFrameConfiguration> profiles) {
         if (maximumFrames < 1) {
             throw new IllegalArgumentException("USLP batch limit must be positive");
         }
@@ -63,7 +73,7 @@ public final class UslpFrameBatch {
         boolean truncated = frames.get(0).isTruncated();
         for (UslpTransferFrame frame : frames) {
             checkType(truncated, frame.isTruncated());
-            UslpFrameConfiguration profile = profileFor(frame.getSpacecraftId(), frame.getVirtualChannelId());
+            UslpFrameConfiguration profile = profileFor(ByteBuffer.wrap(frame.getFrame()).getInt());
             if (!new UslpTransferFrame(frame.getFrame(), profile).isValid()) {
                 throw new IllegalArgumentException("Invalid USLP frame in the coding batch");
             }
@@ -105,7 +115,7 @@ public final class UslpFrameBatch {
             if (!frames.isEmpty()) {
                 checkType(frames.get(0).isTruncated(), truncated);
             }
-            UslpFrameConfiguration profile = profileFor((address >>> 12) & 0xFFFF, (address >>> 5) & 0x3F);
+            UslpFrameConfiguration profile = profileFor(address);
             int length;
             if (truncated) {
                 length = profile.getTruncatedFrameLength();
@@ -131,10 +141,10 @@ public final class UslpFrameBatch {
         return frames;
     }
 
-    private UslpFrameConfiguration profileFor(int scid, int vcid) {
-        UslpFrameConfiguration profile = profiles.apply(scid, vcid);
+    private UslpFrameConfiguration profileFor(int address) {
+        UslpFrameConfiguration profile = profiles.apply(address);
         if (profile == null) {
-            throw new IllegalArgumentException("Unmanaged USLP channel " + scid + "/" + vcid);
+            throw new IllegalArgumentException("Unmanaged USLP address: " + Integer.toHexString(address));
         }
         return profile;
     }

@@ -510,13 +510,18 @@ public class FopEngine {
      */
     void transmitTypeAdFrame(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
-        // Legacy TC senders assign the count during frame generation.
         AbstractCop1TransferFrame wireFrame = frame;
         if (prepareFrame != null) {
             int sequence = nextVirtualChannelFrameCounterGetter.get();
-            wireFrame = prepareFrame.apply(frame, sequence);
+            try {
+                wireFrame = prepareFrame.apply(frame, sequence);
+            } catch (RuntimeException e) {
+                reject(frame);
+                return;
+            }
             nextVirtualChannelFrameCounterSetter.accept((sequence + 1) & 0xFF);
         }
+        accept(frame);
         boolean sentQueueWasEmpty = this.sentQueue.isEmpty(); // in preparation for c)
         this.sentQueue.add(new TransferFrameStatus(frame, wireFrame)); // b)
         if(sentQueueWasEmpty) {
@@ -554,8 +559,15 @@ public class FopEngine {
      */
     void transmitTypeBdFrame(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
-        AbstractCop1TransferFrame wireFrame = prepareBypassFrame(frame);
         setBdOutReadyFlag(false); // a)
+        AbstractCop1TransferFrame wireFrame;
+        try {
+            wireFrame = prepareBypassFrame(frame);
+        } catch (RuntimeException e) {
+            // Report the same lower-layer failure as a frame rejected during transmission.
+            fopExecutor.execute(() -> processLowerLayer(frame, false));
+            return;
+        }
         lowLevelExecutor.execute(() -> forwardToOutput(wireFrame)); // b)
     }
 
@@ -673,7 +685,6 @@ public class FopEngine {
                 if (waiting != null && waiting.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD
                         && canReleaseAd(waiting)) {
                     AbstractCop1TransferFrame toTransmit = waitQueue.getAndSet(null);
-                    accept(toTransmit);
                     transmitTypeAdFrame(toTransmit);
                 } else { // d)
                     // If no FDU is available on the Wait_Queue, or cannot be sent out, no further processing is performed.

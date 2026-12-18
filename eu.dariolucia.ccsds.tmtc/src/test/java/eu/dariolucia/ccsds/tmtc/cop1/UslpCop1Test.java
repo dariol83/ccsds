@@ -35,6 +35,8 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
+import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +80,7 @@ class UslpCop1Test {
         assertEquals(254, setVr.getSetVrValue());
 
         UslpFrameConfiguration fixed = new UslpFrameConfiguration(true, 64, 2, true, FORBIDDEN, 1, 1)
-                .withSdls().withCop1();
+                .withSecurityLengths(14, 16).withCop1();
         UslpTransferFrame protectedChannelBc = new UslpTransferFrameBuilder(fixed)
                 .setAddress(SPACECRAFT, true, VC, 0).setInsertZone(new byte[]{4, 5}).buildCop1SetVr(7);
         assertTrue(protectedChannelBc.isValid());
@@ -91,16 +93,17 @@ class UslpCop1Test {
     @Test
     void retransmitsOriginalSecuredFramesAndAcknowledgesAcrossRollover() throws InterruptedException {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1)
-                .withCop1().withSdls();
+                .withCop1().withSecurityLengths(14, 16);
         byte[] key = new byte[32];
         byte[] iv = new byte[12];
-        UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, EMPTY, null,
-                new UslpSecurityAssociation.Sender(2, key, iv, false), null);
+        UslpSecurityAssociation.Sender association = new UslpSecurityAssociation.Sender(2, key, iv, false);
+        UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
+                () -> association);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SPACECRAFT, true, VC,
                 Map.of(0, UslpVirtualChannelReceiver.Service.ACCESS), 100,
-                new UslpSecurityAssociation.Receiver(2, key, iv, false, 16), null);
+                new UslpSecurityAssociation.Receiver(2, key, iv, false, 16));
         BlockingQueue<byte[]> deliveries = new LinkedBlockingQueue<>();
-        BlockingQueue<UslpSecurityAssociation.Failure> securityFailures = new LinkedBlockingQueue<>();
+        BlockingQueue<UslpSecurityProcessor.Failure> securityFailures = new LinkedBlockingQueue<>();
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame firstFrame, byte[] sdu) {
@@ -109,7 +112,7 @@ class UslpCop1Test {
 
             @Override
             public void sdlsFrameRejected(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame,
-                                          UslpSecurityAssociation.Failure reason) {
+                                          UslpSecurityProcessor.Failure reason) {
                 securityFailures.add(reason);
             }
         });
@@ -243,6 +246,46 @@ class UslpCop1Test {
         } finally {
             fop.dispose();
             farm.dispose();
+        }
+    }
+
+    @Test
+    void processorSeesFinalCop1CountAndRunsOnlyOnce() throws InterruptedException {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1)
+                .withCop1().withSecurityLengths(3, 1);
+        BlockingQueue<Long> runs = new LinkedBlockingQueue<>();
+        UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
+                () -> (layout, wire) -> {
+                    // A fixture tag covering the assigned AD count.
+                    runs.add(layout.getVirtualChannelFrameCount());
+                    wire[layout.getSecurityHeaderStart()] = 42;
+                    wire[layout.getDataFieldStart() + layout.getDataFieldLength()] =
+                            (byte) layout.getVirtualChannelFrameCount();
+                });
+        BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
+        BlockingQueue<Object> confirmed = new LinkedBlockingQueue<>();
+        FopEngine fop = sender.createFop(sent::add);
+        fop.register(new ConfirmationObserver(confirmed));
+        try {
+            fop.directive(null, FopDirective.SET_T1_INITIAL, 10);
+            fop.directive(null, FopDirective.SET_TRANSMISSION_LIMIT, 3);
+            fop.directive(null, FopDirective.SET_V_S, 215);
+            fop.directive(null, FopDirective.SET_FOP_SLIDING_WINDOW, 4);
+            fop.directive("init", FopDirective.INIT_AD_WITHOUT_CLCW, 0);
+            assertEquals("init", take(confirmed));
+            UslpTransferFrame draft = sender.sendMapAccess(0, new byte[]{1, 2}, false).get(0);
+            assertTrue(runs.isEmpty());
+            assertTrue(fop.transmit(draft, 2000));
+            UslpTransferFrame first = take(sent);
+            assertEquals(215L, take(runs));
+            assertEquals(215, first.getVirtualChannelFrameCount());
+            assertArrayEquals(new byte[]{(byte) 215}, first.getSecurityTrailerCopy());
+            assertTrue(first.isValid());
+            fop.clcw(ClcwBuilder.create().setCopInEffect(true).setVirtualChannelId(VC).setReportValue(215).setRetransmitFlag(true).build());
+            assertArrayEquals(first.getFrame(), take(sent).getFrame());
+            assertTrue(runs.isEmpty());
+        } finally {
+            fop.dispose();
         }
     }
 

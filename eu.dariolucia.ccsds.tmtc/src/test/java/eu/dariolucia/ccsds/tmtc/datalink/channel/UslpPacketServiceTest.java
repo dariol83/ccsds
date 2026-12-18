@@ -382,7 +382,7 @@ class UslpPacketServiceTest {
         byte[] insertZone = {1, 2};
         byte[] ocf = {3, 4, 5, 6};
         AbstractVirtualChannelSender<UslpTransferFrame> sender =
-                new UslpVirtualChannelSender(profile, 0x8123, false, 5, insertZone, ocf);
+                new UslpVirtualChannelSender(profile, 0x8123, false, 5, () -> insertZone, () -> ocf, null);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
         VirtualChannelSpacePacketDemuxMapper<UslpTransferFrame> receiveMapper = new VirtualChannelSpacePacketDemuxMapper<>();
         receiveMapper.register(receiver);

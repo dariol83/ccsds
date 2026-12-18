@@ -18,7 +18,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
 
 import java.util.List;
 
@@ -199,7 +199,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param reason the verification failure
      */
     default void sdlsFrameRejected(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame,
-                                   UslpSecurityAssociation.Failure reason) {
+                                   UslpSecurityProcessor.Failure reason) {
         // None
     }
 

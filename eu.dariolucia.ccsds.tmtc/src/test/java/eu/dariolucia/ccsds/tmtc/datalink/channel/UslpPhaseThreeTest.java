@@ -184,7 +184,7 @@ class UslpPhaseThreeTest {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 29, 2, true, REQUIRED, 1, 1);
         byte[] insert = {1, 2};
         byte[] ocf = {3, 4, 5, 6};
-        UslpVirtualChannelSender idleSender = new UslpVirtualChannelSender(profile, SCID, false, 63, insert, ocf);
+        UslpVirtualChannelSender idleSender = new UslpVirtualChannelSender(profile, SCID, false, 63, () -> insert, () -> ocf, null);
         AbstractVirtualChannelSender<UslpTransferFrame> sender = idleSender;
         List<UslpTransferFrame> idleFrames = new ArrayList<>();
         sender.register((vc, frame, bufferedBytes) -> {

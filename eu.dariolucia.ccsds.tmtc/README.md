@@ -163,47 +163,33 @@ and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
 
 ### USLP Space Data Link Security
 
-Enable SDLS with `UslpFrameConfiguration.withSdls()`. This profile implements the
-[CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E4
-AES-256-GCM baseline for ordinary user data frames. The Security Header
-carries the 16-bit SPI and a 96-bit IV, and the Security Trailer carries the
-128-bit tag. For the optional CCSDS 732.1-B-3 Annex D profile, provision a
-separate sending and receiving association with an agreed 64-bit IV prefix.
-The Security Header transmits the SPI and the low 32 IV bits, and the tag
-remains 128 bits. The wire overhead is 30 octets for ordinary frames and 22
-for truncated frames, as accounted for by the sender's packing and segmentation.
+Set `UslpFrameConfiguration.withSecurityLengths(...)` to the managed header and
+trailer lengths. The decoder and frame expose these fields and the wire TFDF
+as opaque bytes. `UslpTransferFrame.decodingFunction` accepts a single layout or
+a lookup using the first four header octets, including MAP ID. The builder can
+assemble a complete externally supplied wire TFDF with `setSecurity` and
+`buildWithWireDataField`.
 
-Supply matching `UslpSecurityAssociation.Sender` and
-`UslpSecurityAssociation.Receiver` parameters to the VC endpoints at the two
-ends of the link. The association applies to all configured MAPs of that VC.
-The builder applies security to the complete TFDF, including its header and
-pointer, before calculating the FECF and passing frames to channel coding.
-The Annex E4 authentication mask retains the VC ID, MAP ID and SPI in the
-associated data. Insert and OCF bytes can be set during frame finalization and
-remain available to their frame services. IDLE, Master Channel Frame and
-Virtual Channel Frame services operate at their existing boundaries.
+Supply a `UslpSecurityProcessor.Sender` through the sender's per-frame supplier
+and a `UslpSecurityProcessor.Receiver` to the receiver to automate protection
+and verification. Processors can select an association using the frame
+metadata and opaque security bytes. The sender samples Insert Zone and OCF
+suppliers for each generated frame. On reception, verification follows framing,
+FECF checking, routing and any FARM acceptance checks. The receiving processor
+returns a clear TFDF for parsing. `isValid()` reports frame format and FECF
+status, and SDLS rejection is reported by
+`IVirtualChannelReceiverOutput.sdlsFrameRejected`.
 
-On reception, frame decoding and FECF checking precede MC/VC routing.
-The receiving VC verifies the SPI, GCM tag and anti-replay window before
-updating continuity or extracting Packet, Access or Octet Stream data. It
-reports SDLS failures through `IVirtualChannelReceiverOutput.sdlsFrameRejected`.
-Subsequent authenticated frames allow the existing continuity logic to report
-any resulting data gaps. An opaque SDLS frame provides wire metadata and
-`getFrame()`, while its TFDF accessors require successful `processSecurity`.
-The frame handed to the receiver output has a readable plaintext TFDF and
-retains the original ciphertext and FECF in its wire image. `isValid()`
-reports frame format and FECF status.
-
-Applications supply keys, security associations and counter state. The sender
-increments the managed IV before use. The receiver accepts only a higher IV
-within its configured forward window. Use `getLastIv()` to checkpoint state
-and resume with a managed IV consistent with the peer's window. Allocate
-unique IV ranges for every use of a key, including across directions and
-frame formats, and persist the transmit high-water mark before releasing
-frames or reserve it in advance. Restore receive state after restart to
-preserve replay protection. Reprovision the association before its IV space
-is exhausted, including before the transmitted 32-bit counter wraps for
-Annex D.
+`UslpSecurityAssociation.configure(profile)` is an optional shortcut for the
+[CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E4 profile. Its
+sender and receiver implement AES-256-GCM with a 16-octet tag and an
+incrementing IV. Ordinary headers carry the 16-bit SPI and the complete 96-bit
+IV. Annex D protected frames use a six-octet header and a sixteen-octet trailer.
+The optional Annex D processor uses an agreed 64-bit prefix and transmits the
+SPI and the low 32 IV bits. Use distinct association state and unique IV ranges
+per key across directions and formats. Persist the transmit IV high-water mark
+before releasing frames or reserve it in advance. Restore receive state after
+restart to preserve replay protection.
 
 ### USLP COP-1
 
@@ -216,8 +202,11 @@ counters for COP-none.
   towards channel coding. Submit the data frames returned by the sender to
   `FopEngine.transmit` in generation order, following the FOP acceptance
   indications or the synchronous transmit result. On first release the FOP
-  assigns the sequence-controlled count modulo 256 and finalizes the FECF. It
-  retains the finalized frame bytes for retransmission. Route the VC's received
+  assigns the sequence-controlled count modulo 256, applies the supplied
+  security processor to the final header and TFDF, and finalizes the FECF.
+  Initialized protected transfer requests carry a clear TFDF and reserved
+  security fields. Send the FOP output to coding, where retransmissions reuse
+  the finalized wire image. Route the VC's received
   CLCWs to `FopEngine.clcw`.
 - On reception, call `UslpVirtualChannelReceiver.enableCop1` before routing
   decoded frames to the receiver. Use the returned `FarmEngine` to obtain CLCWs.

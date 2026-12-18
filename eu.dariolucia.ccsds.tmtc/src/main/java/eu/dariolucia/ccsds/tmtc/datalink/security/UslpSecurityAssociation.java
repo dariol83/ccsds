@@ -17,6 +17,11 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.security;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.Failure;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.VerificationException;
+
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
@@ -79,6 +84,25 @@ public abstract class UslpSecurityAssociation {
     }
 
     /**
+     * Configures Annex E4 wire lengths, including the Annex D layout when truncation is managed.
+     *
+     * @param configuration managed VC parameters
+     * @return the profile with the baseline security field lengths
+     */
+    public static UslpFrameConfiguration configure(UslpFrameConfiguration configuration) {
+        return configuration.getTruncatedFrameLength() == 0
+                ? configuration.withSecurityLengths(headerLength(false), TRAILER_LENGTH)
+                : configuration.withSecurityLengths(headerLength(false), TRAILER_LENGTH, headerLength(true), TRAILER_LENGTH);
+    }
+
+    private static void checkLayout(UslpTransferFrame layout, boolean truncated) {
+        if (layout.isTruncated() != truncated || layout.getSecurityHeaderLength() != headerLength(truncated)
+                || layout.getSecurityTrailerLength() != TRAILER_LENGTH) {
+            throw new IllegalArgumentException("Frame layout disagrees with the Annex E4 association");
+        }
+    }
+
+    /**
      * @return a copy of the full last consumed (sender) or accepted (receiver) IV in big-endian order
      */
     public final synchronized byte[] getLastIv() {
@@ -89,38 +113,8 @@ public abstract class UslpSecurityAssociation {
         return iv;
     }
 
-    /** Reason the VC discarded a frame at its SDLS boundary. */
-    public enum Failure {
-        /** The received frame and the endpoint disagree about using SDLS. */
-        SECURITY_POLICY,
-        /** The frame's SPI does not match the managed association. */
-        UNKNOWN_SPI,
-        /** GCM authentication failed. */
-        AUTHENTICATION,
-        /** The IV is stale, repeated or outside the managed forward window. */
-        REPLAY_WINDOW,
-        /** The authenticated data field does not conform to the managed USLP format. */
-        INVALID_DATA_FIELD
-    }
-
-    /** A frame failed SDLS verification. */
-    public static final class VerificationException extends Exception {
-        private static final long serialVersionUID = 1L;
-        private final Failure reason;
-
-        private VerificationException(Failure reason) {
-            super(reason.name());
-            this.reason = reason;
-        }
-
-        /** @return the reason for discarding the frame */
-        public Failure getReason() {
-            return reason;
-        }
-    }
-
     /** Sending state for one managed association. */
-    public static final class Sender extends UslpSecurityAssociation {
+    public static final class Sender extends UslpSecurityAssociation implements UslpSecurityProcessor.Sender {
 
         /**
          * @param spi security parameter index, from 1 to 65534
@@ -130,6 +124,12 @@ public abstract class UslpSecurityAssociation {
          */
         public Sender(int spi, byte[] key, byte[] lastIv, boolean truncated) {
             super(spi, key, lastIv, truncated);
+        }
+
+        @Override
+        public void applySecurity(UslpTransferFrame layout, byte[] wire) {
+            checkLayout(layout, isTruncated());
+            applySecurity(wire, layout.getSecurityHeaderStart(), layout.getDataFieldLength());
         }
 
         /**
@@ -164,7 +164,7 @@ public abstract class UslpSecurityAssociation {
     }
 
     /** Receiving state for one managed association. */
-    public static final class Receiver extends UslpSecurityAssociation {
+    public static final class Receiver extends UslpSecurityAssociation implements UslpSecurityProcessor.Receiver {
         private final BigInteger window;
 
         /**
@@ -180,6 +180,12 @@ public abstract class UslpSecurityAssociation {
                 throw new IllegalArgumentException("SDLS replay window must be positive");
             }
             this.window = BigInteger.valueOf(window);
+        }
+
+        @Override
+        public byte[] processSecurity(UslpTransferFrame frame) throws VerificationException {
+            checkLayout(frame, isTruncated());
+            return processSecurity(frame.getFrame(), frame.getSecurityHeaderStart(), frame.getDataFieldLength());
         }
 
         /**
