@@ -24,6 +24,7 @@ import eu.dariolucia.ccsds.tmtc.cop1.farm.IFarmObserver;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopAlertCode;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopDirective;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine;
+import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEvent;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopOperationStatus;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopStatus;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.IFopObserver;
@@ -342,6 +343,64 @@ class UslpCop1Test {
             } finally {
                 fop.dispose();
             }
+        }
+    }
+
+    @Test
+    void bdPreparationFailureAllowsTheNextExpeditedFrame() throws InterruptedException {
+        assertBdRecovery(true);
+    }
+
+    @Test
+    void throwingLowerLayerCallbackReportsBdRejectionAndAllowsTheNextFrame() throws InterruptedException {
+        assertBdRecovery(false);
+    }
+
+    private static void assertBdRecovery(boolean failInPreparation) throws InterruptedException {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1).withCop1();
+        UslpTransferFrame first = controlBuilder(profile).setSequence(true, false, 0)
+                .setDataZone(UslpTransferFrame.ConstructionRule.UNSEGMENTED,
+                        UslpTransferFrame.ACCESS_UPID, -1, new byte[]{1}).build();
+        UslpTransferFrame next = first.withCop1FrameCount(1);
+        BlockingQueue<FopStatus> statuses = new LinkedBlockingQueue<>();
+        BlockingQueue<Object> notifications = new LinkedBlockingQueue<>();
+        BlockingQueue<AbstractCop1TransferFrame> sent = new LinkedBlockingQueue<>();
+        BlockingQueue<Throwable> escaped = new LinkedBlockingQueue<>();
+        AtomicInteger sequence = new AtomicInteger();
+        FopEngine fop = new FopEngine(VC, sequence::get, sequence::set, null, null, frame -> {
+            if (frame == first && !failInPreparation) {
+                Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> escaped.add(error));
+                throw new IllegalStateException("Output callback failed");
+            }
+            return sent.add(frame);
+        }, UslpCop1Test::matchesManagedChannel, (frame, sequenceNumber) -> {
+            if (frame == first && failInPreparation) {
+                throw new IllegalStateException("BD finalizer failed");
+            }
+            return frame;
+        });
+        fop.register(new ConfirmationObserver(notifications) {
+            @Override
+            public void statusReport(FopEngine engine, FopStatus status) {
+                statuses.add(status);
+            }
+        });
+        try {
+            assertFalse(fop.transmit(first, 2000));
+            assertEquals(FopEvent.EventNumber.E21, take(statuses).getEvent());
+            FopStatus rejection = take(statuses);
+            assertEquals(FopEvent.EventNumber.E46, rejection.getEvent());
+            assertEquals(FopAlertCode.LLIF, take(notifications));
+            assertTrue(rejection.isBdOutReadyFlag());
+            assertTrue(sent.isEmpty());
+
+            assertTrue(fop.transmit(next, 2000));
+            assertSame(next, take(sent));
+            assertEquals(FopEvent.EventNumber.E21, take(statuses).getEvent());
+            assertEquals(FopEvent.EventNumber.E45, take(statuses).getEvent());
+            assertTrue(escaped.isEmpty());
+        } finally {
+            fop.dispose();
         }
     }
 

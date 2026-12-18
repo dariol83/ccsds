@@ -195,7 +195,8 @@ public class FopEngine {
      * @param nextVirtualChannelFrameCounterSetter updates the next AD sequence number
      * @param bcFrameUnlockFactory supplies a BC Unlock frame
      * @param bcFrameSetVrFactory supplies a BC Set V(R) frame
-     * @param output lower-layer transmission function returning acceptance
+     * @param output lower-layer transmission function returning acceptance. A runtime exception
+     *               from the function is reported to the FOP as a lower-layer rejection
      * @param frameValidator checks whether a user frame can enter the state machine
      * @param prepareFrame finalizes a frame on first release. Its sequence argument is -1 for bypass frames
      */
@@ -1219,8 +1220,13 @@ public class FopEngine {
 
     private void forwardToOutput(AbstractCop1TransferFrame frame) {
         boolean result = false;
-        if(output != null) {
-            result = output.apply(frame);
+        try {
+            if (output != null) {
+                result = output.apply(frame);
+            }
+        } catch (RuntimeException e) {
+            System.getLogger(FopEngine.class.getName()).log(System.Logger.Level.WARNING,
+                    "COP-1 lower-layer output failed on VC " + virtualChannelId, e);
         }
         lowerLayer(frame, result);
     }

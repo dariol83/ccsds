@@ -254,6 +254,9 @@ counters for COP-none.
 - If preparation of Unlock or Set V(R) fails after directive acceptance, the
   FOP reports a negative confirmation and an `LLIF` alert. The FOP stays in
   the initial state and can accept another initialization directive.
+- A runtime exception from the FOP output callback follows the lower-layer
+  rejection path. A rejected BD request reports `LLIF` and releases the BD
+  output so the next expedited frame can be submitted.
 - On reception, configure a `FarmEngine`
   with an admission predicate for the managed VC. Check the FECF status and
   managed address and layout before admission. Submit decoded wire frames to

@@ -112,6 +112,8 @@ public abstract class AbstractFopState {
     }
 
     protected AbstractFopState e46(FopEvent fopEvent) { // NOSONAR part of CCSDS standard, separate event
+        // The rejected request is finished, so another expedited frame can be submitted.
+        engine.setBdOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }
