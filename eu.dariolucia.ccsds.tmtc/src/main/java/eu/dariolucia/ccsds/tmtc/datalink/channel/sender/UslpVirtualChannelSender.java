@@ -55,6 +55,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
     private final IntFunction<byte[]> securityTrailerSupplier;
     private final int dataZoneCapacity;
     private final long[] nextCount = new long[2];
+    private FixedPackets pendingPackets;
     private int idleShiftRegister = -1;
 
     /**
@@ -138,16 +139,45 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
     }
 
     /**
-     * Dispatches a sequence-controlled batch on MAP ID zero via the shared frame output.
-     * The managed Insert Zone and OCF suppliers are invoked for each generated frame.
+     * Dispatches sequence-controlled packets on MAP zero. A partially filled
+     * fixed-length frame is retained across calls. Variable-length frames are
+     * released in the same call.
      *
      * @param packets packets in transmission order
-     * @return the default data-zone capacity after the batch has been released
+     * @return remaining capacity of the pending frame, or the default capacity
      */
     @Override
     public int dispatch(Collection<IPacket> packets) {
-        sendMapPackets(packets, newDataBatch(0, false, insertZoneSupplier, ocfSupplier));
-        return dataZoneCapacity;
+        requireUserDataChannel();
+        Batch batch = new Batch(0, false, insertZoneSupplier, ocfSupplier);
+        if (!configuration.isFixedLength()) {
+            sendMapPackets(packets, batch);
+            return dataZoneCapacity;
+        }
+        FixedPackets packing = pendingPackets == null
+                ? new FixedPackets(batch.capacity) : new FixedPackets(pendingPackets);
+        for (IPacket packet : packets) {
+            packing.append(packetBytes(packet), batch);
+        }
+        pendingPackets = packing.used == 0 ? null : packing;
+        batch.publish(packing.used);
+        return batch.capacity - packing.used;
+    }
+
+    /**
+     * Releases a pending fixed-length dispatch frame with an Encapsulation Idle
+     * Packet in the unused tail. Calls with no pending frame have no effect.
+     * Drain pending packets before using the explicit Packet, Access or Octet
+     * Stream send methods on this sender.
+     */
+    public void flush() {
+        if (pendingPackets == null) {
+            return;
+        }
+        Batch batch = new Batch(0, false, insertZoneSupplier, ocfSupplier);
+        new FixedPackets(pendingPackets).finish(batch);
+        pendingPackets = null;
+        batch.publish();
     }
 
     /** @return data-zone capacity for the default sequence-controlled frame */
@@ -200,56 +230,85 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
     }
 
     private List<UslpTransferFrame> sendMapPackets(Collection<? extends IPacket> packets, Batch batch) {
-        int width = batch.width;
-        int capacity = batch.capacity;
-        byte[] zone = configuration.isFixedLength() ? new byte[capacity] : null;
-        int used = 0;
-        int pointer = UslpTransferFrame.NO_BOUNDARY;
-        for (IPacket packet : packets) {
-            if (!(packet instanceof SpacePacket) && !(packet instanceof EncapsulationPacket)) {
-                throw new IllegalArgumentException("Unsupported USLP packet type");
+        if (configuration.isFixedLength()) {
+            FixedPackets packing = new FixedPackets(batch.capacity);
+            for (IPacket packet : packets) {
+                packing.append(packetBytes(packet), batch);
             }
-            byte[] data = packet.getPacket();
-            if (width == 0) {
-                if (data.length > capacity) {
+            packing.finish(batch);
+        } else {
+            for (IPacket packet : packets) {
+                byte[] data = packetBytes(packet);
+                if (batch.width == 0 && data.length > batch.capacity) {
                     throw new IllegalArgumentException("A packet spanning USLP frames requires a frame counter");
                 }
-                if (zone != null && data.length > capacity - used) {
-                    int finalPointer = fill(zone, used, pointer);
-                    batch.append(ConstructionRule.PACKETS, 0, finalPointer, zone);
-                    used = 0;
-                    pointer = UslpTransferFrame.NO_BOUNDARY;
-                }
-            }
-            if (zone != null) {
-                if (pointer == UslpTransferFrame.NO_BOUNDARY) {
-                    pointer = used;
-                }
                 for (int offset = 0; offset < data.length; ) {
-                    int length = Math.min(capacity - used, data.length - offset);
-                    System.arraycopy(data, offset, zone, used, length);
-                    used += length;
-                    offset += length;
-                    if (used == capacity) {
-                        batch.append(ConstructionRule.PACKETS, 0, pointer, zone);
-                        used = 0;
-                        pointer = UslpTransferFrame.NO_BOUNDARY;
-                    }
-                }
-            } else {
-                for (int offset = 0; offset < data.length; ) {
-                    int end = offset + Math.min(capacity, data.length - offset);
-                    ConstructionRule rule = segmentRule(offset == 0, end == data.length);
-                    batch.append(rule, 0, -1, Arrays.copyOfRange(data, offset, end));
+                    int end = offset + Math.min(batch.capacity, data.length - offset);
+                    batch.append(segmentRule(offset == 0, end == data.length), 0, -1,
+                            Arrays.copyOfRange(data, offset, end));
                     offset = end;
                 }
             }
         }
-        if (used != 0) {
-            int finalPointer = fill(zone, used, pointer);
-            batch.append(ConstructionRule.PACKETS, 0, finalPointer, zone);
-        }
         return batch.publish();
+    }
+
+    private static byte[] packetBytes(IPacket packet) {
+        if (!(packet instanceof SpacePacket) && !(packet instanceof EncapsulationPacket)) {
+            throw new IllegalArgumentException("Unsupported USLP packet type");
+        }
+        return packet.getPacket();
+    }
+
+    private static final class FixedPackets {
+        private final byte[] zone;
+        private int used;
+        private int pointer = UslpTransferFrame.NO_BOUNDARY;
+
+        private FixedPackets(int capacity) {
+            zone = new byte[capacity];
+        }
+
+        private FixedPackets(FixedPackets pending) {
+            zone = pending.zone.clone();
+            used = pending.used;
+            pointer = pending.pointer;
+        }
+
+        private void append(byte[] packet, Batch batch) {
+            if (batch.width == 0) {
+                if (packet.length > zone.length) {
+                    throw new IllegalArgumentException("A packet spanning USLP frames requires a frame counter");
+                }
+                if (packet.length > zone.length - used) {
+                    finish(batch);
+                }
+            }
+            if (pointer == UslpTransferFrame.NO_BOUNDARY) {
+                pointer = used;
+            }
+            for (int offset = 0; offset < packet.length; ) {
+                int length = Math.min(zone.length - used, packet.length - offset);
+                System.arraycopy(packet, offset, zone, used, length);
+                used += length;
+                offset += length;
+                if (used == zone.length) {
+                    emit(batch, pointer);
+                }
+            }
+        }
+
+        private void finish(Batch batch) {
+            if (used != 0) {
+                emit(batch, fill(zone, used, pointer));
+            }
+        }
+
+        private void emit(Batch batch, int firstHeaderPointer) {
+            batch.append(ConstructionRule.PACKETS, 0, firstHeaderPointer, zone);
+            used = 0;
+            pointer = UslpTransferFrame.NO_BOUNDARY;
+        }
     }
 
     /**
@@ -365,6 +424,7 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
      */
     public UslpTransferFrame sendTruncatedMapAccess(int mapId, byte[] sdu) {
         requireUserDataChannel();
+        requireNoPendingPackets();
         UslpTransferFrame frame = newDataBuilder(mapId, true).buildTruncated(sdu);
         notifyTransferFrameGenerated(frame, 0);
         return frame;
@@ -417,7 +477,14 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
 
     private Batch newDataBatch(int mapId, boolean expedited, Supplier<byte[]> insertZone, Supplier<byte[]> ocf) {
         requireUserDataChannel();
+        requireNoPendingPackets();
         return new Batch(mapId, expedited, insertZone, ocf);
+    }
+
+    private void requireNoPendingPackets() {
+        if (pendingPackets != null) {
+            throw new IllegalStateException("Flush pending USLP packet dispatch before sending an explicit batch");
+        }
     }
 
     private UslpTransferFrameBuilder newDataBuilder(int mapId, boolean truncated) {
@@ -491,10 +558,14 @@ public final class UslpVirtualChannelSender extends AbstractVirtualChannelSender
         }
 
         private List<UslpTransferFrame> publish() {
+            return publish(0);
+        }
+
+        private List<UslpTransferFrame> publish(int bufferedBytes) {
             nextCount[qos] = (nextCount[qos] + frames.size()) & mask;
             // Publish only after the entire batch has been encoded successfully.
             for (UslpTransferFrame frame : frames) {
-                notifyTransferFrameGenerated(frame, 0);
+                notifyTransferFrameGenerated(frame, bufferedBytes);
             }
             return frames;
         }

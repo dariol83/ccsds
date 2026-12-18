@@ -61,8 +61,11 @@ A send call publishes an entire batch to registered frame listeners in
 transmission order and returns those same frames. Shared `dispatch` uses the
 sequence-controlled VC Packet service on MAP ID zero. Use the constructor
 overload with Insert Zone and OCF suppliers when that dispatch path requires
-them. USLP batches leave no pending frame and report zero buffered bytes.
-Fixed frames pack
+them. Fixed-length `dispatch` retains a partially filled frame across calls.
+The packet flat mapper can return an empty stream when the input only fills
+part of a frame. Call `flush()` to publish the final frame with idle fill
+before using explicit send methods on the same sender. Explicit batches leave
+no pending frame and report zero buffered bytes. Fixed frames pack
 Space and Encapsulation Packets across frame boundaries and fill the final
 unused space with an Encapsulation Idle Packet. Variable frames carry one
 complete packet or one segment. Supply the Insert Zone and OCF bytes for

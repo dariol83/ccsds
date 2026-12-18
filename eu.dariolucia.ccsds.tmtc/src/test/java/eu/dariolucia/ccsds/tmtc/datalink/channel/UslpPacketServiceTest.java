@@ -26,7 +26,6 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.PacketGap;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelSpacePacketDemuxMapper;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.UslpVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function.VirtualChannelSenderSpacePacketFlatMapper;
@@ -402,11 +401,48 @@ class UslpPacketServiceTest {
     }
 
     @Test
+    void fixedDispatchRetainsPartialFrameAcrossCalls() {
+        UslpVirtualChannelSender sender = sender(FIXED);
+        List<UslpTransferFrame> sent = new ArrayList<>();
+        sender.register((vc, frame, bufferedBytes) -> sent.add(frame));
+        SpacePacket first = packet(1, 1);
+        SpacePacket second = packet(2, 1);
+        int capacity = sender.getMaxUserDataLength();
+
+        assertEquals(capacity - first.getLength(), sender.dispatch(first));
+        assertTrue(sent.isEmpty());
+        assertEquals(2 * capacity - first.getLength() - second.getLength(), sender.dispatch(second));
+        assertEquals(1, sent.size());
+        assertThrows(IllegalStateException.class, () -> sender.sendVcPackets(List.of(first), false, EMPTY, null));
+        sender.flush();
+        sender.flush();
+        assertEquals(2, sent.size());
+        assertEquals(0, sent.get(0).getVirtualChannelFrameCount());
+        assertEquals(1, sent.get(1).getVirtualChannelFrameCount());
+        assertEquals(0, sent.get(0).getPointer().orElseThrow());
+        assertEquals(4, sent.get(1).getPointer().orElseThrow());
+
+        assertEquals(2, sender.sendVcPackets(List.of(first), false, EMPTY, null).get(0).getVirtualChannelFrameCount());
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        List<IPacket> received = new ArrayList<>();
+        receiver.register(new IVirtualChannelReceiverOutput() {
+            @Override
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame,
+                                             byte[] data, boolean quality) {
+                assertTrue(quality);
+                received.add(new SpacePacket(data, quality));
+            }
+        });
+        sent.forEach(receiver);
+        assertEquals(List.of(first, second, first), received);
+    }
+
+    @Test
     void genericSenderAndReceiverMappersCarryUslpPackets() {
         UslpFrameConfiguration profile = new UslpFrameConfiguration(true, 23, 2, true, REQUIRED, 1, 1);
         byte[] insertZone = {1, 2};
         byte[] ocf = {3, 4, 5, 6};
-        AbstractVirtualChannelSender<UslpTransferFrame> sender =
+        UslpVirtualChannelSender sender =
                 new UslpVirtualChannelSender(profile, 0x8123, false, 5, () -> insertZone, () -> ocf);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
         VirtualChannelSpacePacketDemuxMapper<UslpTransferFrame> receiveMapper = new VirtualChannelSpacePacketDemuxMapper<>();
@@ -416,17 +452,17 @@ class UslpPacketServiceTest {
         List<UslpTransferFrame> notified = new ArrayList<>();
         IVirtualChannelSenderOutput<UslpTransferFrame> output = (vc, frame, bufferedBytes) -> {
             assertSame(sender, vc);
-            assertEquals(0, bufferedBytes);
             notified.add(frame);
         };
         sender.register(output);
-        SpacePacket mappedPacket = packet(1, 5);
+        SpacePacket mappedPacket = packet(1, 6);
         // Keep the mapper's stream open while sending unrelated frames through the registered sender.
         try (Stream<UslpTransferFrame> mapped = sendMapper.apply(mappedPacket)) {
             int mappedFrameCount = notified.size();
             int capacity = sender.dispatch(packet(2, 1));
-            assertEquals(sender.getMaxUserDataLength(), capacity);
+            assertEquals(1, capacity);
             assertTrue(notified.size() > mappedFrameCount);
+            sender.flush();
             List<UslpTransferFrame> mappedFrames = mapped.collect(Collectors.toList());
             assertEquals(notified.subList(0, mappedFrameCount), mappedFrames);
             assertEquals(3, mappedFrames.size());
@@ -443,6 +479,7 @@ class UslpPacketServiceTest {
         sender.deregister(output);
         sendMapper.dispose();
         sender.dispatch(packet(3, 1));
+        sender.flush();
         assertEquals(frameCount, notified.size());
         assertTrue(sender.getNbOfEmittedFrames() > frameCount);
     }
