@@ -175,6 +175,13 @@ The optional association classes implement the baseline profiles from
 | AOS | `AosSecurityAssociation` | E3 AES-256-GCM | 14 / 16 octets |
 | USLP | `UslpSecurityAssociation` | E4 AES-256-GCM | 14 / 16 octets, or 6 / 16 with the Annex D layout |
 
+For AOS GCM, `AosSecurityAssociation.configure` selects an opaque wire data
+field so the frame can be routed using its clear header before SDLS. The
+plaintext frame returned by the processor exposes the M-PDU or B-PDU pointer.
+With a custom AOS layout, configure the pointer interpretation using
+`AosFrameConfiguration.withDataFieldReadable`. Clear and authentication-only
+layouts may read the pointer directly.
+
 Each association's `configure` method sets the required field lengths.
 Use separate state for each managed association and direction. The application
 selects the association by channel and SPI as appropriate and is responsible
@@ -238,17 +245,27 @@ counters for COP-none.
   `FopEngine.transmit` in generation order. In the FOP first-release finalizer,
   apply the assigned AD count using `withCop1FrameCount`. The finalizer receives
   `-1` for bypass frames. Assign BC and BD counts from the same expedited counter
-  if that field is present. For secured user frames, apply SDLS after assigning
-  the final count so authentication covers the actual wire header. Send the FOP
-  output to coding. Retransmissions reuse the finalized wire frame. Route
+  if that field is present. For secured user frames, apply SDLS to the frame
+  with its final header fields and send the finalized FOP output to channel
+  coding. Annex E4's baseline AAD retains the VC ID, MAP ID and SPI. The VC
+  frame count is outside that mask. A mission-specific processor can use a
+  different mask. Retransmissions reuse the finalized wire frame. Route
   received CLCWs to `FopEngine.clcw`.
+- If preparation of Unlock or Set V(R) fails after directive acceptance, the
+  FOP reports a negative confirmation and an `LLIF` alert. The FOP stays in
+  the initial state and can accept another initialization directive.
 - On reception, configure a `FarmEngine`
   with an admission predicate for the managed VC. Check the FECF status and
   managed address and layout before admission. Submit decoded wire frames to
   `FarmEngine.frameArrived` and use the FARM output for accepted user data.
-  Apply any receive-side SDLS processing there before forwarding frames to
-  `UslpVirtualChannelReceiver`. Use the FARM's CLCW for reporting.
-  Dispose both COP-1 engines when their endpoints are retired.
+  Apply receive-side SDLS with `processSecurityFrame` before forwarding
+  plaintext frames to `UslpVirtualChannelReceiver`. The received frame's
+  FECF validates its wire bytes. The processor computes a separate FECF for
+  the local plaintext image when the field is present. Use the FARM's CLCW
+  for FARM acceptance reporting. A downstream output exception is reported
+  through `IFarmObserver.deliveryFailed`, and the FARM continues delivering
+  subsequent accepted frames. Dispose both COP-1 engines when their
+  endpoints are retired.
 - Set V(R) can restart the sequence-controlled stream at a previously used
   count. At the application boundary, track changes to the
   `FarmEngine.ANNOTATION_SEQUENCE_EPOCH` annotation on accepted
