@@ -41,9 +41,11 @@ import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame.Cop1ControlCommand.SET_VR;
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame.Cop1ControlCommand.UNLOCK;
@@ -100,8 +102,8 @@ class UslpCop1Test {
         UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
                 () -> association);
         UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SPACECRAFT, true, VC,
-                Map.of(0, UslpVirtualChannelReceiver.Service.ACCESS), 100,
-                new UslpSecurityAssociation.Receiver(2, key, iv, false, 16));
+                Map.of(0, UslpVirtualChannelReceiver.Service.ACCESS), 100);
+        UslpSecurityAssociation.Receiver security = new UslpSecurityAssociation.Receiver(2, key, iv, false, 16);
         BlockingQueue<byte[]> deliveries = new LinkedBlockingQueue<>();
         BlockingQueue<UslpSecurityProcessor.Failure> securityFailures = new LinkedBlockingQueue<>();
         receiver.register(new IVirtualChannelReceiverOutput() {
@@ -109,17 +111,18 @@ class UslpCop1Test {
             public void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame firstFrame, byte[] sdu) {
                 deliveries.add(sdu);
             }
-
-            @Override
-            public void sdlsFrameRejected(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame,
-                                          UslpSecurityProcessor.Failure reason) {
-                securityFailures.add(reason);
-            }
         });
         BlockingQueue<FarmStatus> reports = new LinkedBlockingQueue<>();
         BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
         BlockingQueue<Object> confirmed = new LinkedBlockingQueue<>();
-        FarmEngine farm = receiver.enableCop1(profile, true, 8, 8, FarmState.S1, 0);
+        Consumer<UslpTransferFrame> deliver = resetAwareDelivery(receiver);
+        FarmEngine farm = farm(frame -> {
+            try {
+                deliver.accept(frame.withPlaintextDataField(security.processSecurity(frame)));
+            } catch (UslpSecurityProcessor.VerificationException e) {
+                securityFailures.add(e.getReason());
+            }
+        }, 8, FarmState.S1);
         farm.register((engine, status) -> reports.add(status));
         FopEngine fop = sender.createFop(sent::add);
         fop.register(new ConfirmationObserver(confirmed));
@@ -133,7 +136,7 @@ class UslpCop1Test {
             assertEquals(BC, control.getCop1FrameType());
             assertEquals(254, control.getSetVrValue());
             assertFalse(control.isSdlsProtected());
-            receiver.accept(new UslpTransferFrame(control.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(control.getFrameCopy(), profile));
             FarmStatus initialized = report(reports, FarmEvent.EventNumber.E8);
             assertEquals(FarmState.S1, initialized.getCurrentState());
             fop.clcw(initialized.getLastClcw());
@@ -151,7 +154,7 @@ class UslpCop1Test {
             assertTrue(fop.transmit(second, 2000));
             UslpTransferFrame outOfOrder = take(sent);
             assertEquals(255, outOfOrder.getVirtualChannelFrameCount());
-            receiver.accept(new UslpTransferFrame(outOfOrder.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(outOfOrder.getFrameCopy(), profile));
             FarmStatus loss = report(reports, FarmEvent.EventNumber.E3);
             assertEquals(254, loss.getLastClcw().getReportValue());
             assertTrue(loss.getLastClcw().isRetransmitFlag());
@@ -162,8 +165,8 @@ class UslpCop1Test {
             UslpTransferFrame secondRetry = take(sent);
             assertArrayEquals(missing.getFrame(), firstRetry.getFrame());
             assertArrayEquals(outOfOrder.getFrame(), secondRetry.getFrame());
-            receiver.accept(new UslpTransferFrame(firstRetry.getFrameCopy(), profile));
-            receiver.accept(new UslpTransferFrame(secondRetry.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(firstRetry.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(secondRetry.getFrameCopy(), profile));
             report(reports, FarmEvent.EventNumber.E1);
             FarmStatus wrap = report(reports, FarmEvent.EventNumber.E1);
             assertEquals(0, wrap.getLastClcw().getReportValue());
@@ -173,13 +176,13 @@ class UslpCop1Test {
             assertArrayEquals(new byte[]{11}, take(deliveries));
             assertArrayEquals(new byte[]{12}, take(deliveries));
 
-            receiver.accept(new UslpTransferFrame(secondRetry.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(secondRetry.getFrameCopy(), profile));
             report(reports, FarmEvent.EventNumber.E4);
             assertTrue(deliveries.isEmpty());
             assertTrue(fop.transmit(third, 2000));
             UslpTransferFrame afterWrap = take(sent);
             assertEquals(0, afterWrap.getVirtualChannelFrameCount());
-            receiver.accept(new UslpTransferFrame(afterWrap.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(afterWrap.getFrameCopy(), profile));
             FarmStatus acknowledged = report(reports, FarmEvent.EventNumber.E1);
             assertEquals(1, acknowledged.getLastClcw().getReportValue());
             fop.clcw(acknowledged.getLastClcw());
@@ -191,7 +194,7 @@ class UslpCop1Test {
             UslpTransferFrame bypass = take(sent);
             assertTrue(bypass.isExpedited());
             assertEquals(1, bypass.getVirtualChannelFrameCount()); // The BC frame consumed expedited count zero.
-            receiver.accept(new UslpTransferFrame(bypass.getFrameCopy(), profile));
+            farm.frameArrived(new UslpTransferFrame(bypass.getFrameCopy(), profile));
             assertEquals(1, report(reports, FarmEvent.EventNumber.E6).getLastClcw().getReportValue());
             assertArrayEquals(new byte[]{14}, take(deliveries));
             assertTrue(securityFailures.isEmpty());
@@ -215,7 +218,7 @@ class UslpCop1Test {
                 deliveries.add(sdu);
             }
         });
-        FarmEngine farm = receiver.enableCop1(profile, true, 4, 8, FarmState.S3, 0);
+        FarmEngine farm = farm(resetAwareDelivery(receiver), 4, FarmState.S3);
         farm.register((engine, status) -> reports.add(status));
         BlockingQueue<UslpTransferFrame> sent = new LinkedBlockingQueue<>();
         BlockingQueue<Object> confirmed = new LinkedBlockingQueue<>();
@@ -227,20 +230,20 @@ class UslpCop1Test {
             fop.directive("unlock", FopDirective.INIT_AD_WITH_UNLOCK, 0);
             UslpTransferFrame unlock = take(sent);
             assertEquals(UNLOCK, unlock.getCop1ControlCommand());
-            receiver.accept(unlock);
+            farm.frameArrived(unlock);
             FarmStatus unlocked = report(reports, FarmEvent.EventNumber.E7);
             assertEquals(FarmState.S1, unlocked.getCurrentState());
             fop.clcw(unlocked.getLastClcw());
             assertEquals("unlock", take(confirmed));
 
             UslpTransferFrame first = sender.sendVcAccess(new byte[]{1}, false, EMPTY, null).get(0);
-            receiver.accept(first.withCop1FrameCount(0));
+            farm.frameArrived(first.withCop1FrameCount(0));
             report(reports, FarmEvent.EventNumber.E1);
             assertArrayEquals(new byte[]{1}, take(deliveries));
-            receiver.accept(new UslpTransferFrameBuilder(profile).setAddress(SPACECRAFT, true, VC, 0).buildCop1SetVr(0));
+            farm.frameArrived(new UslpTransferFrameBuilder(profile).setAddress(SPACECRAFT, true, VC, 0).buildCop1SetVr(0));
             assertEquals(0, report(reports, FarmEvent.EventNumber.E8).getLastClcw().getReportValue());
             UslpTransferFrame second = sender.sendVcAccess(new byte[]{2}, false, EMPTY, null).get(0);
-            receiver.accept(second.withCop1FrameCount(0));
+            farm.frameArrived(second.withCop1FrameCount(0));
             report(reports, FarmEvent.EventNumber.E1);
             assertArrayEquals(new byte[]{2}, take(deliveries));
         } finally {
@@ -287,6 +290,28 @@ class UslpCop1Test {
         } finally {
             fop.dispose();
         }
+    }
+
+    private static FarmEngine farm(Consumer<UslpTransferFrame> output, int bufferSize, FarmState initialState) {
+        return FarmEngine.forFrames(UslpTransferFrame.class, VC, frame -> frame.isValid()
+                        && frame.getSpacecraftId() == SPACECRAFT && frame.isDestination() && frame.isCop1Enabled(),
+                output, true, bufferSize, 8, initialState, 0);
+    }
+
+    private static Consumer<UslpTransferFrame> resetAwareDelivery(UslpVirtualChannelReceiver receiver) {
+        return new Consumer<UslpTransferFrame>() {
+            private Object lastSequenceEpoch;
+
+            @Override
+            public void accept(UslpTransferFrame frame) {
+                Object epoch = frame.getAnnotationValue(FarmEngine.ANNOTATION_SEQUENCE_EPOCH);
+                boolean reset = !frame.isExpedited() && !Objects.equals(lastSequenceEpoch, epoch);
+                receiver.processFrame(frame, reset);
+                if (!frame.isExpedited()) {
+                    lastSequenceEpoch = epoch;
+                }
+            }
+        };
     }
 
     private static FarmStatus report(BlockingQueue<FarmStatus> reports, FarmEvent.EventNumber event)

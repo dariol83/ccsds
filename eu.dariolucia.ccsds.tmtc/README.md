@@ -51,7 +51,7 @@ fill. `getDataFieldCopy()` includes the TFDF header. A malformed header raises
 
 The frame codec exposes the TFDZ to the channel services below. For an
 SDLS-protected frame, the codec exposes the wire metadata and defers TFDF parsing
-until the receiving VC authenticates the frame.
+until the application supplies the decoded TFDF.
 
 ### USLP VC and MAP Packet services
 
@@ -170,15 +170,16 @@ a lookup using the first four header octets, including MAP ID. The builder can
 assemble a complete externally supplied wire TFDF with `setSecurity` and
 `buildWithWireDataField`.
 
-Supply a `UslpSecurityProcessor.Sender` through the sender's per-frame supplier
-and a `UslpSecurityProcessor.Receiver` to the receiver to automate protection
-and verification. Processors can select an association using the frame
-metadata and opaque security bytes. The sender samples Insert Zone and OCF
-suppliers for each generated frame. On reception, verification follows framing,
-FECF checking, routing and any FARM acceptance checks. The receiving processor
-returns a clear TFDF for parsing. `isValid()` reports frame format and FECF
-status, and SDLS rejection is reported by
-`IVirtualChannelReceiverOutput.sdlsFrameRejected`.
+Supply a `UslpSecurityProcessor.Sender` through the sender's per-frame supplier.
+The sender also samples Insert Zone and OCF suppliers for each generated frame.
+
+On reception, the application checks `isValid()`, routes the decoded frame
+through FARM where configured, and selects a `UslpSecurityProcessor.Receiver`
+for protected frames. Pass the processor's clear TFDF to
+`wire.withPlaintextDataField(...)` and deliver the resulting frame to
+`UslpVirtualChannelReceiver`. Handle security verification or clear-TFDF parsing
+failures in the application before delivering data to the VC. The receiver
+reports service data and gaps in the frames it receives.
 
 `UslpSecurityAssociation.configure(profile)` is an optional shortcut for the
 [CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E4 profile. Its
@@ -208,11 +209,21 @@ counters for COP-none.
   security fields. Send the FOP output to coding, where retransmissions reuse
   the finalized wire image. Route the VC's received
   CLCWs to `FopEngine.clcw`.
-- On reception, call `UslpVirtualChannelReceiver.enableCop1` before routing
-  decoded frames to the receiver. Use the returned `FarmEngine` to obtain CLCWs.
-  The FARM processes Unlock and Set V(R) commands and passes accepted user data
-  to SDLS verification and service extraction. Dispose both engines when their
-  endpoints are retired.
+- On reception, configure a `FarmEngine.forFrames(UslpTransferFrame.class, ...)`
+  with an admission predicate for the managed VC. Check the FECF status and
+  managed address and layout before admission. Submit decoded wire frames to
+  `FarmEngine.frameArrived` and use the FARM output for accepted user data.
+  Apply any receive-side SDLS processing there before forwarding frames to
+  `UslpVirtualChannelReceiver`. Use the FARM's CLCW for reporting.
+  Dispose both COP-1 engines when their endpoints are retired.
+- Set V(R) can restart the sequence-controlled stream at a previously used
+  count. At the application boundary, track changes to the
+  `FarmEngine.ANNOTATION_SEQUENCE_EPOCH` annotation on accepted
+  sequence-controlled frames, treating its absence as the initial epoch.
+  Pass the first frame delivered to the VC in a new epoch to
+  `receiver.processFrame(frame, true)` to restart reassembly for that service
+  class and report any interrupted data. The clear TFDF view preserves the
+  frame annotations.
 - BC frames carry the registered COP-1 control UPID and are sent in the clear
   even on an SDLS-enabled VC. With one shared SDLS association on the VC, send
   secured expedited traffic after all preceding AD frames have been acknowledged.

@@ -49,7 +49,7 @@ public interface UslpSecurityProcessor {
         byte[] processSecurity(UslpTransferFrame frame) throws VerificationException;
     }
 
-    /** Reason the VC discarded a frame at its SDLS boundary. */
+    /** Reason for rejecting a frame during SDLS processing. */
     public enum Failure {
         /** The received frame and the endpoint disagree about using SDLS. */
         SECURITY_POLICY,

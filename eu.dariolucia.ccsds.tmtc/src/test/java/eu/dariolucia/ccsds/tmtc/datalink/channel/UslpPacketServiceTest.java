@@ -268,6 +268,31 @@ class UslpPacketServiceTest {
     }
 
     @Test
+    void sequenceResetReportsPartialPacketAndAcceptsReusedCount() {
+        SpacePacket lost = packet(1, 17);
+        SpacePacket good = packet(2, 1);
+        UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(VARIABLE).setAddress(0x8123, false, 5, 0);
+        UslpTransferFrame first = builder.setSequence(false, false, 7)
+                .setDataZone(START_SEGMENT, 0, -1, Arrays.copyOf(lost.getPacket(), 9)).build();
+        UslpTransferFrame next = builder.setSequence(false, false, 7)
+                .setDataZone(UNSEGMENTED, 0, -1, good.getPacket()).build();
+        ReceptionLog log = new ReceptionLog();
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(0x8123, false, 5, 100);
+        receiver.register(log);
+
+        receiver.accept(first);
+        receiver.accept(first); // A duplicate is ignored within the same sequence.
+        receiver.processFrame(next, true);
+
+        assertEquals(2, log.packets.size());
+        assertPartial(log.packets.get(0), first, lost, 9);
+        assertTrue(log.packets.get(1).quality);
+        assertArrayEquals(good.getPacket(), log.packets.get(1).data);
+        assertEquals(1, log.gaps.size());
+        assertArrayEquals(new long[]{-1, 7, -1}, log.gaps.get(0));
+    }
+
+    @Test
     void fixedPointerEndsPartialPacketAndKeepsNewPacketInSameFrame() {
         SpacePacket lost = packet(1, 17);
         SpacePacket good = packet(2, 1);

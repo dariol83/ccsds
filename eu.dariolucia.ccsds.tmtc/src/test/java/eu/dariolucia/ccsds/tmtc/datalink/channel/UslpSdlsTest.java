@@ -31,7 +31,9 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.Failure;
+import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.VerificationException;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration.OcfPolicy.*;
 import static eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule.*;
@@ -82,6 +85,7 @@ class UslpSdlsTest {
         UslpTransferFrame wire = new UslpTransferFrame(FIXED_VECTOR, FIXED);
         assertTrue(wire.isValid());
         assertTrue(wire.isSdlsProtected());
+        assertFalse(wire.isDataFieldDecoded());
         assertThrows(IllegalStateException.class, wire::getConstructionRule);
         assertArrayEquals(hex("AC0B93BD46212911"), wire.getDataFieldCopy());
         assertArrayEquals(hex("0123000102030405060708090A0C"), wire.getSecurityHeaderCopy());
@@ -89,6 +93,7 @@ class UslpSdlsTest {
         assertThrows(IllegalStateException.class, wire::getDataZoneCopy);
 
         UslpTransferFrame clear = wire.withPlaintextDataField(receiving(8).processSecurity(wire));
+        assertTrue(clear.isDataFieldDecoded());
         assertEquals(ACCESS_START, clear.getConstructionRule());
         assertEquals(2, clear.getPointer().orElseThrow());
         assertArrayEquals(hex("2500020405060000"), clear.getDataFieldCopy());
@@ -133,10 +138,9 @@ class UslpSdlsTest {
         UslpSecurityAssociation.Receiver truncatedReceiver = new UslpSecurityAssociation.Receiver(
                 TRUNCATED_SPI, KEY, INITIAL_TRUNCATED_IV, true, 8);
         UslpSecurityAssociation.Receiver ordinaryReceiver = receiving(8);
-        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SCID, false, VCID,
-                Map.of(3, Service.ACCESS), 100,
-                wire -> (wire.isTruncated() ? truncatedReceiver : ordinaryReceiver).processSecurity(wire));
-        receiver.register(output);
+        Consumer<UslpTransferFrame> receiver = securedReception(
+                wire -> (wire.isTruncated() ? truncatedReceiver : ordinaryReceiver).processSecurity(wire),
+                output, Map.of(3, Service.ACCESS));
         UslpTransferFrame frame = new UslpTransferFrame(TRUNCATED_VECTOR, TRUNCATED);
         receiver.accept(frame);
         receiver.accept(frame);
@@ -152,7 +156,7 @@ class UslpSdlsTest {
     void checksFecfSpiAuthenticationAndReplayBeforeChangingContinuity() {
         UslpSecurityAssociation.Receiver association = receiving(1);
         Output output = new Output();
-        UslpVirtualChannelReceiver receiver = receiver(association, output, Map.of(3, Service.ACCESS, 2, Service.ACCESS));
+        Consumer<UslpTransferFrame> receiver = securedReception(association, output, Map.of(3, Service.ACCESS, 2, Service.ACCESS));
         UslpVirtualChannelSender sender = sender(VARIABLE);
         UslpTransferFrame first = sender.sendMapAccess(3, new byte[]{1}, false, EMPTY, null).get(0);
         UslpTransferFrame second = sender.sendMapAccess(3, new byte[]{2}, false, EMPTY, null).get(0);
@@ -189,12 +193,12 @@ class UslpSdlsTest {
         assertEquals(3, sent.size());
         UslpCltuCodec codec = new UslpCltuCodec(new UslpFrameBatch(8, (scid, vcid) -> FIXED), true);
         List<UslpTransferFrame> decoded = codec.decode(codec.encode(sent));
-        decoded.forEach(receiver(receiving(8), packets, Map.of(0, Service.PACKET)));
+        decoded.forEach(securedReception(receiving(8), packets, Map.of(0, Service.PACKET)));
         assertEquals(1, packets.data.size());
         assertArrayEquals(packet, packets.data.get(0));
 
         Output data = new Output();
-        UslpVirtualChannelReceiver receiver = receiver(receiving(8), data, Map.of(3, Service.ACCESS, 4, Service.OCTET_STREAM));
+        Consumer<UslpTransferFrame> receiver = securedReception(receiving(8), data, Map.of(3, Service.ACCESS, 4, Service.OCTET_STREAM));
         UslpVirtualChannelSender variable = sender(VARIABLE);
         byte[] sdu = new byte[23];
         sdu[0] = 15;
@@ -214,33 +218,36 @@ class UslpSdlsTest {
     }
 
     @Test
-    void rejectsAnAuthenticatedTfdfWithAnInconsistentConstructionRule() {
+    void rejectsAnAuthenticatedTfdfWithAnInconsistentConstructionRule() throws VerificationException {
         // Valid tag and FECF, but the clear TFDF starts with a fixed-frame rule on a variable VC.
         byte[] malformed = hex("C81235A6002B017E0123000102030405060708090A0C"
                 + "890F94BFE196071CA20FCECF4E8759BE08DE35992FF9");
+        UslpTransferFrame wire = new UslpTransferFrame(malformed, VARIABLE);
+        assertTrue(wire.isValid());
+        byte[] plaintext = receiving(8).processSecurity(wire);
+        assertThrows(IllegalArgumentException.class, () -> wire.withPlaintextDataField(plaintext));
+    }
+
+    @Test
+    void virtualChannelReceivesOnlyDecodedDataFields() throws VerificationException {
         Output output = new Output();
-        UslpVirtualChannelReceiver receiver = receiver(receiving(8), output, Map.of(3, Service.ACCESS));
-        receiver.accept(new UslpTransferFrame(malformed, VARIABLE));
-        assertEquals(List.of(Failure.INVALID_DATA_FIELD), output.failures);
+        UslpVirtualChannelReceiver receiver = receiver(output, Map.of(3, Service.ACCESS));
+        UslpTransferFrame wire = new UslpTransferFrame(VARIABLE_VECTOR, VARIABLE);
+
+        receiver.accept(wire);
         assertEquals(0, output.frames);
         assertTrue(output.data.isEmpty());
+
+        UslpTransferFrame decoded = wire.withPlaintextDataField(receiving(8).processSecurity(wire));
+        receiver.accept(decoded);
+        assertEquals(1, output.frames);
+        assertEquals(1, output.data.size());
+        assertArrayEquals(hex("040506"), output.data.get(0));
+        assertTrue(output.gaps.isEmpty());
     }
 
     @Test
     void requiresManagedSecurityAndStopsAtIvExhaustion() {
-        UslpFrameConfiguration plain = new UslpFrameConfiguration(false, 50, 0, true, OPTIONAL, 1, 1);
-        Output protectedOutput = new Output();
-        Output plainOutput = new Output();
-        UslpVirtualChannelReceiver protectedReceiver = receiver(receiving(8), protectedOutput, Map.of(3, Service.ACCESS));
-        UslpVirtualChannelReceiver plainReceiver = receiver(null, plainOutput, Map.of(3, Service.ACCESS));
-        UslpVirtualChannelSender plainSender = new UslpVirtualChannelSender(plain, SCID, false, VCID);
-        protectedReceiver.accept(plainSender.sendMapAccess(3, new byte[]{1}, false, EMPTY, null).get(0));
-        plainReceiver.accept(new UslpTransferFrame(VARIABLE_VECTOR, VARIABLE));
-        assertTrue(protectedOutput.failures.isEmpty());
-        assertEquals(List.of(Failure.SECURITY_POLICY), plainOutput.failures);
-        assertEquals(1, protectedOutput.frames);
-        assertEquals(0, plainOutput.frames);
-
         byte[] nearlyExhausted = hex("1011121314151617FFFFFFFE");
         UslpSecurityAssociation.Sender truncated = new UslpSecurityAssociation.Sender(TRUNCATED_SPI, KEY, nearlyExhausted, true);
         UslpTransferFrameBuilder builder = new UslpTransferFrameBuilder(TRUNCATED, truncated).setAddress(SCID, false, VCID, 3);
@@ -289,10 +296,8 @@ class UslpSdlsTest {
                 .buildWithWireDataField(first.getWireDataFieldCopy());
         assertArrayEquals(first.getFrame(), rebuilt.getFrame());
         Output output = new Output();
-        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SCID, false, VCID,
-                Map.of(3, Service.ACCESS), 100, UslpTransferFrame::getWireDataFieldCopy);
-        receiver.register(output);
-        sent.forEach(receiver);
+        UslpVirtualChannelReceiver receiver = receiver(output, Map.of(3, Service.ACCESS));
+        sent.stream().map(wire -> wire.withPlaintextDataField(wire.getWireDataFieldCopy())).forEach(receiver);
         assertArrayEquals(sdu, output.data.get(0));
     }
 
@@ -316,9 +321,22 @@ class UslpSdlsTest {
                 profile.isFixedLength() ? () -> hex("12345678") : null, () -> association);
     }
 
-    private static UslpVirtualChannelReceiver receiver(UslpSecurityAssociation.Receiver security, Output output,
-                                                       Map<Integer, Service> services) {
-        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SCID, false, VCID, services, 100, security);
+    private static Consumer<UslpTransferFrame> securedReception(UslpSecurityProcessor.Receiver security,
+                                                               Output output, Map<Integer, Service> services) {
+        UslpVirtualChannelReceiver receiver = receiver(output, services);
+        return wire -> {
+            if (wire.isValid()) {
+                try {
+                    receiver.accept(wire.withPlaintextDataField(security.processSecurity(wire)));
+                } catch (VerificationException e) {
+                    output.failures.add(e.getReason());
+                }
+            }
+        };
+    }
+
+    private static UslpVirtualChannelReceiver receiver(Output output, Map<Integer, Service> services) {
+        UslpVirtualChannelReceiver receiver = new UslpVirtualChannelReceiver(SCID, false, VCID, services, 100);
         receiver.register(output);
         return receiver;
     }
@@ -341,11 +359,6 @@ class UslpSdlsTest {
         private final List<long[]> gaps = new ArrayList<>();
         private final ByteArrayOutputStream octets = new ByteArrayOutputStream();
         private int frames;
-
-        @Override
-        public void sdlsFrameRejected(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame, Failure reason) {
-            failures.add(reason);
-        }
 
         @Override
         public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame) {

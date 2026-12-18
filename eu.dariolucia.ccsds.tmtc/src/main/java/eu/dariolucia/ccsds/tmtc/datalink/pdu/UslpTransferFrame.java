@@ -381,8 +381,13 @@ public final class UslpTransferFrame extends AbstractCop1TransferFrame {
     @Override
     public long getVirtualChannelFrameCount() { return super.getVirtualChannelFrameCount(); }
 
+    /** @return whether the TFDF has been parsed and its data-zone accessors are available */
+    public boolean isDataFieldDecoded() {
+        return constructionRule != null;
+    }
+
     private void requireReadableDataField() {
-        if (constructionRule == null) {
+        if (!isDataFieldDecoded()) {
             throw new IllegalStateException("An SDLS-protected TFDF must be authenticated before reading it");
         }
     }

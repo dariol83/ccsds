@@ -17,12 +17,8 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
-import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmEngine;
-import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmState;
-import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame.ConstructionRule;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
@@ -37,7 +33,8 @@ import java.util.Objects;
  * Extracts Packet, Access and Octet Stream data from a USLP VC and reports interruptions. The receiver
  * keeps separate continuity and assembly state for each service class. Only
  * one packet per class may be pending, and its continuation must use the same MAP.
- * Instances are intended for serial, in-order frame delivery.
+ * Deliver frames serially and in order, after wire decoding and any upstream
+ * frame acceptance and security processing.
  */
 public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelReceiver<UslpTransferFrame> {
 
@@ -57,11 +54,8 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     private final int spacecraftId;
     private final boolean destination;
     private final int maxSduLength;
-    private final UslpSecurityProcessor.Receiver security;
     private final Service[] services = new Service[16];
     private final Assembly[] assemblies = {new Assembly(), new Assembly()};
-    private FarmEngine farm;
-    private long adSequenceEpoch;
 
     /**
      * Creates a receiver for use with the common packet listeners.
@@ -74,7 +68,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxPacketLength,
                                       int... mapIds) {
-        this(spacecraftId, destination, virtualChannelId, maxPacketLength, (UslpSecurityProcessor.Receiver) null);
+        this(spacecraftId, destination, virtualChannelId, maxPacketLength);
         if (mapIds.length == 0) {
             services[0] = Service.PACKET;
         }
@@ -94,28 +88,11 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId,
                                       Map<Integer, Service> services, int maxSduLength) {
-        this(spacecraftId, destination, virtualChannelId, services, maxSduLength, null);
-    }
-
-    /**
-     * Creates a receiver that authenticates frames at the VC reception boundary.
-     *
-     * @param spacecraftId unsigned spacecraft ID
-     * @param destination whether the spacecraft is the destination
-     * @param virtualChannelId user-data VC ID, between 0 and 62
-     * @param services enabled MAP IDs and their services
-     * @param maxSduLength maximum accepted Packet or Access SDU length in octets
-     * @param security ordinary receiving association, or null for a VC without SDLS
-     */
-    public UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId,
-                                      Map<Integer, Service> services, int maxSduLength,
-                                      UslpSecurityProcessor.Receiver security) {
-        this(spacecraftId, destination, virtualChannelId, maxSduLength, security);
+        this(spacecraftId, destination, virtualChannelId, maxSduLength);
         services.forEach(this::configure);
     }
 
-    private UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxSduLength,
-                                       UslpSecurityProcessor.Receiver security) {
+    private UslpVirtualChannelReceiver(int spacecraftId, boolean destination, int virtualChannelId, int maxSduLength) {
         super(virtualChannelId);
         if (spacecraftId < 0 || spacecraftId > 0xFFFF || virtualChannelId < 0 || virtualChannelId > 62
                 || maxSduLength < 1) {
@@ -124,7 +101,6 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         this.spacecraftId = spacecraftId;
         this.destination = destination;
         this.maxSduLength = maxSduLength;
-        this.security = security;
     }
 
     private void configure(int mapId, Service service) {
@@ -135,50 +111,11 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
     }
 
     /**
-     * Enables COP-1 reception on this VC. Submit decoded wire frames to
-     * {@link #processFrame(UslpTransferFrame)} and use the FARM's CLCW for
-     * reporting. Accepted user data proceeds through SDLS and normal extraction.
-     * Configure this endpoint before delivering any frames and dispose the FARM
-     * when the endpoint is retired.
-     *
-     * @param configuration managed frame configuration with COP-1 enabled
-     * @param retransmissionAllowed whether the FARM allows retransmission
-     * @param bufferSize capacity of the FARM delivery buffer
-     * @param windowWidth width of the FARM sliding window
-     * @param initialState initial FARM state, or null for lockout
-     * @param initialSequence initial receive sequence number, from 0 to 255
-     * @return the configured FARM and CLCW provider
-     * @throws IllegalArgumentException if the profile or sequence does not support COP-1
-     * @throws IllegalStateException if a FARM is already configured
-     */
-    public FarmEngine enableCop1(UslpFrameConfiguration configuration, boolean retransmissionAllowed,
-                                 int bufferSize, int windowWidth, FarmState initialState, int initialSequence) {
-        if (farm != null) {
-            throw new IllegalStateException("USLP VC already has a FARM");
-        }
-        if (!configuration.isCop1Enabled() || initialSequence < 0 || initialSequence > 255) {
-            throw new IllegalArgumentException("USLP FARM requires a COP-1 profile and an 8-bit initial sequence");
-        }
-        if (security == null && (configuration.getSecurityHeaderLength(false) > 0
-                || configuration.getSecurityHeaderLength(true) > 0)) {
-            throw new IllegalArgumentException("Protected USLP frames require a receiving security processor");
-        }
-        farm = FarmEngine.forFrames(UslpTransferFrame.class, getVirtualChannelId(),
-                frame -> matchesChannel(frame) && frame.isCop1Enabled()
-                        && (frame.isTruncated() ? frame.getLength() == configuration.getTruncatedFrameLength()
-                        : frame.getFrameCountLength() == configuration.getFrameCountLength(frame.isExpedited()))
-                        && frame.getSecurityHeaderLength() == (frame.isProtocolControlCommand() ? 0
-                        : configuration.getSecurityHeaderLength(frame.isTruncated()))
-                        && frame.getSecurityTrailerLength() == (frame.isProtocolControlCommand() ? 0
-                        : configuration.getSecurityTrailerLength(frame.isTruncated())),
-                this::processAcceptedFrame, retransmissionAllowed, bufferSize, windowWidth, initialState, initialSequence);
-        return farm;
-    }
-
-    /**
-     * Processes one frame. Invalid frames and idle packets are ignored. When an
-     * incomplete packet has a known length, it is emitted with false quality,
-     * a zero-filled unread tail, and a {@link PacketGap} of unknown length.
+     * Extracts user data from a decoded frame with a readable TFDF. Frames
+     * rejected by upstream processing must be filtered before delivery.
+     * Invalid frames and frames without a decoded TFDF are ignored.
+     * When an incomplete packet has a known length, it is emitted with false
+     * quality, a zero-filled unread tail, and a {@link PacketGap} of unknown length.
      * Extraction resumes at a fixed-frame First Header Pointer or at a
      * variable-frame start segment or unsegmented block.
      *
@@ -186,48 +123,23 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
      */
     @Override
     public void processFrame(UslpTransferFrame frame) {
-        if (!matchesChannel(frame) || frame.isCop1Enabled() != (farm != null)) {
-            return;
-        }
-        if (farm != null) {
-            farm.frameArrived(frame);
-        } else {
-            processAcceptedFrame(frame);
-        }
+        processFrame(frame, false);
     }
 
-    private boolean matchesChannel(UslpTransferFrame frame) {
-        return frame.isValid() && frame.getSpacecraftId() == spacecraftId && frame.isDestination() == destination
-                && frame.getVirtualChannelId() == getVirtualChannelId();
-    }
-
-    private void processAcceptedFrame(UslpTransferFrame frame) {
-        if (!frame.isSdlsProtected()) {
-            extract(frame, frame);
+    /**
+     * Extracts user data with an optional discontinuity in the frame counter.
+     * Use this overload when upstream processing signals that the frame begins a
+     * new counter sequence. Any pending SDU for this frame's service class is
+     * interrupted and its outstanding gap is reported with unknown length.
+     *
+     * @param frame decoded USLP frame
+     * @param sequenceReset whether this frame starts a new counter sequence
+     */
+    public void processFrame(UslpTransferFrame frame, boolean sequenceReset) {
+        if (!frame.isValid() || !frame.isDataFieldDecoded() || frame.getSpacecraftId() != spacecraftId
+                || frame.isDestination() != destination || frame.getVirtualChannelId() != getVirtualChannelId()) {
             return;
         }
-        if (security == null) {
-            rejectSecurity(frame, UslpSecurityProcessor.Failure.SECURITY_POLICY);
-            return;
-        }
-        UslpTransferFrame authenticated;
-        try {
-            authenticated = frame.withPlaintextDataField(security.processSecurity(frame));
-        } catch (UslpSecurityProcessor.VerificationException e) {
-            rejectSecurity(frame, e.getReason());
-            return;
-        } catch (IllegalArgumentException e) {
-            rejectSecurity(frame, UslpSecurityProcessor.Failure.INVALID_DATA_FIELD);
-            return;
-        }
-        extract(authenticated, frame);
-    }
-
-    private void rejectSecurity(UslpTransferFrame frame, UslpSecurityProcessor.Failure failure) {
-        notifyListeners(o -> o.sdlsFrameRejected(this, frame, failure));
-    }
-
-    private void extract(UslpTransferFrame frame, UslpTransferFrame received) {
         Assembly state = assemblies[frame.isExpedited() ? 1 : 0];
         Service service = services[frame.getMapId()];
         if (frame.isTruncated()) {
@@ -237,14 +149,7 @@ public final class UslpVirtualChannelReceiver extends AbstractVirtualChannelRece
         int width = frame.getFrameCountLength();
         long count = frame.getVirtualChannelFrameCount();
         long mask = (1L << (8 * width)) - 1;
-        boolean cop1Ad = frame.isCop1Enabled() && !frame.isExpedited();
-        boolean sequenceReset = false;
-        if (cop1Ad) {
-            Object value = received.getAnnotationValue(FarmEngine.ANNOTATION_SEQUENCE_EPOCH);
-            long epoch = value == null ? 0 : (Long) value;
-            sequenceReset = epoch != adSequenceEpoch;
-            adSequenceEpoch = epoch;
-        } else if (width > 0 && state.width == width && count == state.lastCount) {
+        if (!sequenceReset && width > 0 && state.width == width && count == state.lastCount) {
             return; // A repeated frame has already been processed.
         }
         notifyTransferFrameReceived(frame);

@@ -35,7 +35,11 @@ import java.util.function.Supplier;
  */
 public class FarmEngine implements Supplier<Clcw> {
 
-    /** Annotation carrying the FARM sequence epoch on delivered AD frames after Set V(R). */
+    /**
+     * Annotation carrying the FARM sequence epoch on delivered AD frames after Set V(R).
+     * The annotation is absent in the initial epoch. Downstream reassembly can use
+     * an epoch change to recognize the start of a new sequence.
+     */
     public static final String ANNOTATION_SEQUENCE_EPOCH = "##COP1_SEQUENCE_EPOCH";
 
     private long sequenceEpoch;
