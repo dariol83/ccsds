@@ -18,8 +18,6 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
-import eu.dariolucia.ccsds.tmtc.coding.UslpCltuCodec;
-import eu.dariolucia.ccsds.tmtc.coding.UslpFrameBatch;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
@@ -188,16 +186,16 @@ class UslpSdlsTest {
     }
 
     @Test
-    void fixedPacketsSurviveCodingAndVariableServicesRecoverFromAnAuthenticationFailure() {
+    void fixedPacketsSurviveSecurityProcessingAndVariableServicesRecoverFromAnAuthenticationFailure() {
         Output packets = new Output();
         UslpVirtualChannelSender fixed = sender(FIXED);
         byte[] packet = hex("0001C0000005040506070809");
         List<UslpTransferFrame> sent = protect(
                 fixed.sendVcPackets(List.of(new SpacePacket(packet, true)), false, hex("1122"), hex("12345678")), sending());
         assertEquals(3, sent.size());
-        UslpCltuCodec codec = new UslpCltuCodec(new UslpFrameBatch(8, (scid, vcid) -> FIXED), true);
-        List<UslpTransferFrame> decoded = codec.decode(codec.encode(sent));
-        decoded.forEach(securedReception(receiving(8), packets, Map.of(0, Service.PACKET)));
+        sent.stream().map(UslpTransferFrame::getFrameCopy)
+                .map(UslpTransferFrame.decodingFunction(FIXED))
+                .forEach(securedReception(receiving(8), packets, Map.of(0, Service.PACKET)));
         assertEquals(1, packets.data.size());
         assertArrayEquals(packet, packets.data.get(0));
 

@@ -135,7 +135,7 @@ receiver.register(new IVirtualChannelReceiverOutput() {
 sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
 ```
 
-### USLP frame services, idle frames, and coding batches
+### USLP frame services and idle frames
 
 - `UslpTransferFrameBuilder.completeMasterChannelFrame` and
   `completeVirtualChannelFrame` apply managed fields and calculate the FECF for
@@ -151,15 +151,8 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
   MAP Access SDU sized to fill the truncated data zone. The implicit service
   uses no ordinary VC counter, Insert Zone, OCF, or FECF. With SDLS enabled,
   the managed truncated length is 28 to 32 octets.
-- `UslpFrameBatch` packs and delimits multiple frames for a coding sublayer.
-  It enforces the managed frame limit and keeps ordinary and truncated
-  frames in separate batches. `UslpCltuCodec` integrates the existing BCH
-  encoder, continuous batch randomization when enabled, and trailing fill
-  removal. For an external coding implementation such as LDPC, use
-  `UslpFrameBatch` with that implementation's decoded data and fill limit.
 
-The wire rules follow [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf)
-and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
+The wire rules follow [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf).
 
 ### Space Data Link Security
 

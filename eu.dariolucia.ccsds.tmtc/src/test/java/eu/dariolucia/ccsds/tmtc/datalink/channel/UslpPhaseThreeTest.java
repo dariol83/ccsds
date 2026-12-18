@@ -17,9 +17,6 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel;
 
-import eu.dariolucia.ccsds.tmtc.algorithm.BchCltuAlgorithm;
-import eu.dariolucia.ccsds.tmtc.coding.UslpCltuCodec;
-import eu.dariolucia.ccsds.tmtc.coding.UslpFrameBatch;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.UslpTransferFrameBuilder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
@@ -266,56 +263,6 @@ class UslpPhaseThreeTest {
         assertArrayEquals(draft.getDataZoneCopy(), completed.getDataZoneCopy());
         assertArrayEquals(ocf, completed.getOcfCopy());
         assertTrue(completed.isValid());
-    }
-
-    @Test
-    void cltuBatchesDelimitOrdinaryAndTruncatedFramesAndValidateCoding() {
-        UslpFrameBatch batch = new UslpFrameBatch(3, (scid, vcid) -> {
-            if (scid != SCID) {
-                return null;
-            }
-            return vcid == VCID ? TRUNCATED : vcid == 6 ? VARIABLE : null;
-        });
-        UslpVirtualChannelSender sender = sender(TRUNCATED);
-        List<UslpTransferFrame> ordinary = List.of(
-                sender.sendVcAccess(payload(7), false, EMPTY, null).get(0),
-                new UslpVirtualChannelSender(VARIABLE, SCID, false, 6).sendVcAccess(payload(4), true, EMPTY, null).get(0));
-        List<UslpTransferFrame> truncated = List.of(sender.sendTruncatedMapAccess(1, payload(3)),
-                sender.sendTruncatedMapAccess(2, new byte[]{8, 9, 10}));
-        for (boolean randomized : new boolean[]{true, false}) {
-            UslpCltuCodec codec = new UslpCltuCodec(batch, randomized);
-            for (List<UslpTransferFrame> frames : List.of(ordinary, truncated)) {
-                byte[] raw = codec.encode(frames);
-                assertFrames(frames, codec.decode(raw));
-                raw[9] ^= 2; // The first BCH block's parity octet.
-                assertThrows(IllegalArgumentException.class, () -> codec.decode(raw));
-            }
-            assertThrows(IllegalArgumentException.class, () -> codec.encode(List.of(ordinary.get(0), truncated.get(0))));
-        }
-        byte[] mixed = new byte[ordinary.get(0).getLength() + truncated.get(0).getLength()];
-        System.arraycopy(ordinary.get(0).getFrame(), 0, mixed, 0, ordinary.get(0).getLength());
-        System.arraycopy(truncated.get(0).getFrame(), 0, mixed, ordinary.get(0).getLength(), truncated.get(0).getLength());
-        assertThrows(IllegalArgumentException.class, () -> batch.unpack(mixed, 0));
-        byte[] payload = batch.pack(ordinary);
-        payload[payload.length - 1] ^= 1;
-        assertThrows(IllegalArgumentException.class, () -> new UslpCltuCodec(batch, false).decode(BchCltuAlgorithm.encode(payload)));
-        assertThrows(IllegalArgumentException.class, () -> new UslpFrameBatch(1, (sc, vc) -> TRUNCATED).pack(ordinary));
-    }
-
-    @Test
-    void randomizedCltuCanExceedOneMaximumLengthFrame() {
-        UslpFrameConfiguration large = new UslpFrameConfiguration(false, 65536, 0, false, FORBIDDEN, 1, 1);
-        UslpVirtualChannelSender sender = sender(large);
-        List<UslpTransferFrame> frames = sender.sendVcAccess(payload(70000), false, EMPTY, null);
-        UslpCltuCodec codec = new UslpCltuCodec(new UslpFrameBatch(2, (sc, vc) -> large), true);
-        assertFrames(frames, codec.decode(codec.encode(frames)));
-    }
-
-    private static void assertFrames(List<UslpTransferFrame> expected, List<UslpTransferFrame> actual) {
-        assertEquals(expected.size(), actual.size());
-        for (int i = 0; i < expected.size(); i++) {
-            assertArrayEquals(expected.get(i).getFrame(), actual.get(i).getFrame());
-        }
     }
 
     private static UslpVirtualChannelSender sender(UslpFrameConfiguration profile) {
