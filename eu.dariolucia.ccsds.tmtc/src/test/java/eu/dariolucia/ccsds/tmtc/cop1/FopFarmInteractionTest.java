@@ -21,10 +21,10 @@ import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmState;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.*;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.util.BcFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util.TransferFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
@@ -44,7 +44,7 @@ class FopFarmInteractionTest {
     @Test
     public void testCop1Session() throws InterruptedException {
         // Allocate sending side
-        TcSenderVirtualChannel tcVc = new TcSenderVirtualChannel(123, 0, VirtualChannelAccessMode.PACKET, true, false);
+        TcVirtualChannelSender tcVc = new TcVirtualChannelSender(123, 0, VirtualChannelAccessMode.PACKET, true, false);
         BcFrameCollector bcFactory = new BcFrameCollector(tcVc);
         tcVc.register(bcFactory);
         TransferFrameCollector<TcTransferFrame> collector = new TransferFrameCollector<>(o -> o.getFrameType() == TcTransferFrame.FrameType.BD || o.getFrameType() == TcTransferFrame.FrameType.AD); // Only BD and AD
@@ -52,10 +52,10 @@ class FopFarmInteractionTest {
 
         // Allocate reception side
         List<SpacePacket> sink = new CopyOnWriteArrayList<>();
-        TcReceiverVirtualChannel receiverVirtualChannel = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, false);
+        TcVirtualChannelReceiver receiverVirtualChannel = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, false);
         receiverVirtualChannel.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 sink.add(new SpacePacket(packet, qualityIndicator));
             }
         });

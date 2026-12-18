@@ -19,10 +19,11 @@ package eu.dariolucia.ccsds.viewer.fxml;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.CltuDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.CltuRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import javafx.event.ActionEvent;
@@ -114,10 +115,11 @@ public class TcCltuTab implements Initializable {
                 sb.append("\n");
             }
             TcTransferFrame ttf = new TcTransferFrame(bdata,
-                    o -> tcCltuSegmentationChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                    tcCltuFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                    Integer.parseInt(tcCltuSecurityHeaderTextField.getText()),
-                    Integer.parseInt(tcCltuSecurityTrailerTextField.getText()));
+                    new TcFrameConfiguration(
+                            o -> tcCltuSegmentationChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                            tcCltuFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                            Integer.parseInt(tcCltuSecurityHeaderTextField.getText()),
+                            Integer.parseInt(tcCltuSecurityTrailerTextField.getText())));
             processTcFrame(ttf, sb);
             return;
         } catch (Exception e) {
@@ -129,10 +131,10 @@ public class TcCltuTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, TcTransferFrame ttf) {
-        TcReceiverVirtualChannel vc = new TcReceiverVirtualChannel(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        TcVirtualChannelReceiver vc = new TcVirtualChannelReceiver(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 addLine(sb, "Packet", StringUtil.toHexDump(packet));
             }
         });

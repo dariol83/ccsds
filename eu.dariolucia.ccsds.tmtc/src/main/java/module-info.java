@@ -17,6 +17,7 @@ open module eu.dariolucia.ccsds.tmtc {
 	exports eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function;
 	exports eu.dariolucia.ccsds.tmtc.datalink.channel.sender.processor;
 	exports eu.dariolucia.ccsds.tmtc.datalink.pdu;
+	exports eu.dariolucia.ccsds.tmtc.datalink.security;
 	exports eu.dariolucia.ccsds.tmtc.ocf.builder;
 	exports eu.dariolucia.ccsds.tmtc.ocf.pdu;
 	exports eu.dariolucia.ccsds.tmtc.transport.builder;

@@ -54,8 +54,8 @@ public abstract class AbstractFopState {
     }
 
     protected AbstractFopState e21(FopEvent fopEvent) {
-        engine.accept(fopEvent.getFrame());
-        engine.transmitTypeBdFrame(fopEvent.getFrame());
+        engine.accept(fopEvent.getTransferFrame());
+        engine.transmitTypeBdFrame(fopEvent.getTransferFrame());
         return this;
     }
 
@@ -96,22 +96,26 @@ public abstract class AbstractFopState {
     }
 
     protected AbstractFopState e42(FopEvent fopEvent) { // NOSONAR part of CCSDS standard
+        engine.setAdOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }
 
     protected AbstractFopState e44(FopEvent fopEvent) { // NOSONAR part of CCSDS standard, separate event
+        engine.setBcOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }
 
     protected AbstractFopState e45(FopEvent fopEvent) { // NOSONAR part of CCSDS standard
         engine.setBdOutReadyFlag(true);
-        // engine.accept(fopEvent.getFrame()); // XXX: the CCSDS standard reports an accept here, but this would duplicate the accept at E22
+        // engine.accept(fopEvent.getTransferFrame()); // XXX: the CCSDS standard reports an accept here, but this would duplicate the accept at E22
         return this;
     }
 
     protected AbstractFopState e46(FopEvent fopEvent) { // NOSONAR part of CCSDS standard, separate event
+        // The rejected request is finished, so another expedited frame can be submitted.
+        engine.setBdOutReadyFlag(true);
         engine.alert(FopAlertCode.LLIF);
         return new S6FopState(engine);
     }

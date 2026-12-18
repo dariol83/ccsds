@@ -16,14 +16,19 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.farm;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 
 public final class FarmEvent {
 
     private final EventNumber number;
-    private final TcTransferFrame frame;
+    private final AbstractCop1TransferFrame frame;
 
     public FarmEvent(EventNumber number, TcTransferFrame frame) {
+        this(number, (AbstractCop1TransferFrame) frame);
+    }
+
+    FarmEvent(EventNumber number, AbstractCop1TransferFrame frame) {
         this.number = number;
         this.frame = frame;
     }
@@ -38,6 +43,10 @@ public final class FarmEvent {
     }
 
     public TcTransferFrame getFrame() {
+        return (TcTransferFrame) frame;
+    }
+
+    AbstractCop1TransferFrame getTransferFrame() {
         return frame;
     }
 

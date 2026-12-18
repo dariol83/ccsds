@@ -16,9 +16,9 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -47,14 +47,14 @@ class SpacePacketBoundaryTest {
                             + ", missing middle frame=" + skipFrame;
                     layouts.add(() -> assertAll(description, () -> {
                         if (aos) {
-                            verifyLayout(new AosSenderVirtualChannel(1, 0, VirtualChannelAccessMode.PACKET,
+                            verifyLayout(new AosVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 8, null),
-                                    new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
+                                    new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true),
                                     AosTransferFrame.class, available, skipFrame);
                         } else {
-                            verifyLayout(new TmSenderVirtualChannel(1, 0, VirtualChannelAccessMode.PACKET,
+                            verifyLayout(new TmVirtualChannelSender(1, 0, VirtualChannelAccessMode.PACKET,
                                             false, PACKET_DATA_LENGTH + 6, () -> 0, null),
-                                    new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true),
+                                    new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true),
                                     TmTransferFrame.class, available, skipFrame);
                         }
                     }));
@@ -64,8 +64,8 @@ class SpacePacketBoundaryTest {
         assertAll("TM/AOS space packet header boundary layouts", layouts);
     }
 
-    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractSenderVirtualChannel<T> sender,
-            AbstractReceiverVirtualChannel<T> receiver, Class<T> frameType, int available, boolean skipFrame) {
+    private static <T extends AbstractTransferFrame> void verifyLayout(AbstractVirtualChannelSender<T> sender,
+            AbstractTmTcAosVirtualChannelReceiver<T> receiver, Class<T> frameType, int available, boolean skipFrame) {
         SpacePacket prefix = packet(PACKET_DATA_LENGTH - available, 1);
         SpacePacket target = packet(16, 2);
         SpacePacket middle = packet(PACKET_DATA_LENGTH - (target.getLength() - available), 3);
@@ -84,16 +84,17 @@ class SpacePacketBoundaryTest {
                 Arrays.copyOfRange(firstData, PACKET_DATA_LENGTH - available, PACKET_DATA_LENGTH));
 
         List<ExtractedPacket> extracted = new ArrayList<>();
+        AbstractVirtualChannelReceiver<T> commonReceiver = receiver;
         List<int[]> frameGaps = new ArrayList<>();
-        receiver.register(new IVirtualChannelReceiverOutput() {
+        commonReceiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame,
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame,
                     byte[] data, boolean qualityIndicator, List<PacketGap> gaps) {
                 extracted.add(new ExtractedPacket(firstFrame, data, qualityIndicator, gaps));
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc,
                     int missingFrames) {
                 frameGaps.add(new int[] {expectedVc, receivedVc, missingFrames});
             }
@@ -133,6 +134,7 @@ class SpacePacketBoundaryTest {
             }
             assertGoodPacket(extracted.get(extracted.size() - 1), last, frames.get(2));
         }
+
     }
 
     private static void assertGoodPacket(ExtractedPacket actual, SpacePacket expected,

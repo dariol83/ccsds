@@ -32,11 +32,12 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.CltuRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
 import eu.dariolucia.ccsds.tmtc.coding.reader.SyncMarkerVariableLengthChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -152,7 +153,8 @@ public class TcProcessor {
         }
 
         // Create the channel decoder with the specified options
-        ChannelDecoder<TcTransferFrame> channelDecoder = ChannelDecoder.create(TcTransferFrame.decodingFunction((vc) -> this.useSegmentation, this.useFecf));
+        ChannelDecoder<TcTransferFrame> channelDecoder = ChannelDecoder.create(TcTransferFrame.decodingFunction(
+                new TcFrameConfiguration((vc) -> this.useSegmentation, this.useFecf)));
         if(this.type.equals(TYPE_CLTU)) {
             // Add CLTU decoding
             channelDecoder.addDecodingFunction(new CltuDecoder());
@@ -165,9 +167,9 @@ public class TcProcessor {
         channelDecoder.configure();
 
         // Create the 8 VCs (0..7) for TC reception (assuming CLTU or frame transmission)
-        TcReceiverVirtualChannel[] tcVcs = new TcReceiverVirtualChannel[8];
+        TcVirtualChannelReceiver[] tcVcs = new TcVirtualChannelReceiver[8];
         for(int i = 0; i < 8; ++i) {
-            tcVcs[i] = new TcReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+            tcVcs[i] = new TcVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
         }
 
         // Create the demuxer
@@ -204,7 +206,7 @@ public class TcProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s\n",
                         receivedFrame.getClass().getSimpleName(),
                         receivedFrame.getSpacecraftId(),
@@ -218,7 +220,7 @@ public class TcProcessor {
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                 try {
                     // Identify the packet

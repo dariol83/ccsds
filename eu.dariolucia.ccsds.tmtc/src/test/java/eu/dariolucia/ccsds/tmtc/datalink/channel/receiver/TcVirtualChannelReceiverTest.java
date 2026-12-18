@@ -19,6 +19,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class TcReceiverVirtualChannelTest {
+class TcVirtualChannelReceiverTest {
 
     private static final String FILE_TC1 = "dumpFile_tc_plain_1.hex";
     private static final String FILE_TC1_ENC = "dumpFile_tc_1_encapsulation.hex";
@@ -38,7 +39,7 @@ class TcReceiverVirtualChannelTest {
     @Test
     public void testTcVc0SpacePacket() {
         // Create a virtual channel for VC0
-        TcReceiverVirtualChannel vc0 = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TcVirtualChannelReceiver vc0 = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         assertEquals(256, vc0.getVcFrameCounterModulo());
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
@@ -46,12 +47,12 @@ class TcReceiverVirtualChannelTest {
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -60,17 +61,17 @@ class TcReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -78,7 +79,8 @@ class TcReceiverVirtualChannelTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TC1));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the TC frames
-                .map(TcTransferFrame.decodingFunction((vc) -> true, false)) // Convert to TC frame, segmented, no FECF
+                .map(TcTransferFrame.decodingFunction(
+                        new TcFrameConfiguration((vc) -> true, false))) // Convert to TC frame, segmented, no FECF
                 .forEach(vc0);
         // Check the number of TC frames
         assertEquals(10, frameCounter.get());
@@ -93,7 +95,7 @@ class TcReceiverVirtualChannelTest {
     @Test
     public void testTcVc0EncapsulationPacket() {
         // Create a virtual channel for VC0
-        TcReceiverVirtualChannel vc0 = new TcReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        TcVirtualChannelReceiver vc0 = new TcVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         assertEquals(256, vc0.getVcFrameCounterModulo());
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
@@ -101,32 +103,32 @@ class TcReceiverVirtualChannelTest {
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
 
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
 
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -138,7 +140,8 @@ class TcReceiverVirtualChannelTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TC1_ENC));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the TC frames
-                .map(TcTransferFrame.decodingFunction((vc) -> true, false)) // Convert to TC frame, segmented, no FECF
+                .map(TcTransferFrame.decodingFunction(
+                        new TcFrameConfiguration((vc) -> true, false))) // Convert to TC frame, segmented, no FECF
                 .forEach(vc0);
         // Check the number of TC frames
         assertEquals(6, frameCounter.get());

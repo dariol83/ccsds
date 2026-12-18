@@ -22,7 +22,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.ReedSolomonEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.processor.ChannelEncoderProcessor;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function.VirtualChannelSenderUserDataFlatMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
@@ -56,7 +56,7 @@ class VirtualChannelSenderUserDataProcessorTest {
 		// First, create a master channel counter
 		AtomicInteger mcCounter = new AtomicInteger(0);
 		// Create the VC sender: capable to process user data blocks and build TM frames
-		TmSenderVirtualChannel vc0 = new TmSenderVirtualChannel(151, 0, VirtualChannelAccessMode.DATA, false, 1115, () -> mcCounter.getAndIncrement() % 256, this::ocfSupplier);
+		TmVirtualChannelSender vc0 = new TmVirtualChannelSender(151, 0, VirtualChannelAccessMode.DATA, false, 1115, () -> mcCounter.getAndIncrement() % 256, this::ocfSupplier);
 		// Create the mapping function
 		VirtualChannelSenderUserDataFlatMapper<TmTransferFrame> vc0mapper = new VirtualChannelSenderUserDataFlatMapper<>(vc0);
 		// Create the VC processor

@@ -45,7 +45,8 @@ class AosTransferFrameTest {
 
     @Test
     public void testAosTransferFrameDecoding() {
-        AosTransferFrame ttf = new AosTransferFrame(AOS_FRAME_01, true, 0, AosTransferFrame.UserDataType.IDLE, true, true);
+        AosTransferFrame ttf = new AosTransferFrame(AOS_FRAME_01,
+                new AosFrameConfiguration(true, 0, AosTransferFrame.UserDataType.IDLE, true, true));
         assertEquals(123, ttf.getSpacecraftId());
         assertEquals(42, ttf.getVirtualChannelId());
         assertEquals(0xFED123, ttf.getVirtualChannelFrameCount());
@@ -53,7 +54,8 @@ class AosTransferFrameTest {
         assertTrue(ttf.isValid());
 
 
-        ttf = new AosTransferFrame(AOS_FRAME_02, true, 0, AosTransferFrame.UserDataType.M_PDU, true, true);
+        ttf = new AosTransferFrame(AOS_FRAME_02,
+                new AosFrameConfiguration(true, 0, AosTransferFrame.UserDataType.M_PDU, true, true));
         assertEquals(123, ttf.getSpacecraftId());
         assertEquals(42, ttf.getVirtualChannelId());
         assertEquals(0xFED123, ttf.getVirtualChannelFrameCount());
@@ -63,7 +65,8 @@ class AosTransferFrameTest {
         assertEquals(0, ttf.getFirstHeaderPointer());
         assertNotNull(ttf.getPacketZoneCopy());
 
-        ttf = new AosTransferFrame(AOS_FRAME_03, true, 0, AosTransferFrame.UserDataType.B_PDU, true, true);
+        ttf = new AosTransferFrame(AOS_FRAME_03,
+                new AosFrameConfiguration(true, 0, AosTransferFrame.UserDataType.B_PDU, true, true));
         assertEquals(123, ttf.getSpacecraftId());
         assertEquals(42, ttf.getVirtualChannelId());
         assertEquals(0xFED123, ttf.getVirtualChannelFrameCount());

@@ -16,6 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.builder;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
 
@@ -266,7 +267,11 @@ public class TcTransferFrameBuilder implements ITransferFrameBuilder<TcTransferF
         }
 
         // Return the frame
-        return new TcTransferFrame(encodedFrame, vc -> segmented, fecfPresent,
-                (securityHeader != null ? securityHeader.length : 0), (securityTrailer != null ? securityTrailer.length : 0));
+        return new TcTransferFrame(encodedFrame,
+                new TcFrameConfiguration(
+                        vc -> segmented,
+                        fecfPresent,
+                        (securityHeader != null ? securityHeader.length : 0),
+                        (securityTrailer != null ? securityTrailer.length : 0)));
     }
 }

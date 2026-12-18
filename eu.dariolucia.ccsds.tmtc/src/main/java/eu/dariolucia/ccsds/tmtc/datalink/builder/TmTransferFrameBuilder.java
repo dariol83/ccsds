@@ -17,6 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.datalink.builder;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 
 import java.nio.ByteBuffer;
@@ -335,7 +336,11 @@ public class TmTransferFrameBuilder implements ITransferFrameBuilder<TmTransferF
         }
 
         // Return the frame
-        return new TmTransferFrame(encodedFrame, fecfPresent, securityHeader != null ? securityHeader.length : 0, securityTrailer != null ? securityTrailer.length : 0);
+        return new TmTransferFrame(encodedFrame,
+                new TmFrameConfiguration(
+                        fecfPresent,
+                        securityHeader != null ? securityHeader.length : 0,
+                        securityTrailer != null ? securityTrailer.length : 0));
     }
 
     private short computeFirstHeaderPointer() {

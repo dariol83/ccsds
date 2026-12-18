@@ -16,6 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.fop;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.pdu.Clcw;
 
@@ -23,7 +24,7 @@ public final class FopEvent {
 
     private final EventNumber number;
     private final Clcw clcw;
-    private final TcTransferFrame frame;
+    private final AbstractCop1TransferFrame frame;
     private final Object directiveTag;
     private final FopDirective directiveId;
     private final int directiveQualifier;
@@ -40,6 +41,10 @@ public final class FopEvent {
     }
 
     public FopEvent(EventNumber number, TcTransferFrame frame, int ss) {
+        this(number, (AbstractCop1TransferFrame) frame, ss);
+    }
+
+    FopEvent(EventNumber number, AbstractCop1TransferFrame frame, int ss) {
         this.number = number;
         this.clcw = null;
         this.frame = frame;
@@ -78,6 +83,10 @@ public final class FopEvent {
     }
 
     public TcTransferFrame getFrame() {
+        return (TcTransferFrame) frame;
+    }
+
+    AbstractCop1TransferFrame getTransferFrame() {
         return frame;
     }
 

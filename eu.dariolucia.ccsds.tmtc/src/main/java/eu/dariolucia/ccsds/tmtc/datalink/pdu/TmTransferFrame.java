@@ -26,7 +26,7 @@ import java.util.Arrays;
  * This class is used to decode and manipulate a TM transfer frame, compliant to CCSDS 132.0-B-2. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class TmTransferFrame extends AbstractTransferFrame {
+public class TmTransferFrame extends AbstractTransferFrame implements TransferFrameLayout<TmTransferFrame> {
 
     /**
      * Length of the primary header
@@ -42,26 +42,13 @@ public class TmTransferFrame extends AbstractTransferFrame {
     public static final short TM_FIRST_HEADER_POINTER_IDLE = 2046;
 
     /**
-     * Decoding function for TM frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     * Security protocol information is considered missing.
+     * Decodes TM frames from the channel decoder.
      *
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @return the TM frame decoding function
+     * @param configuration managed frame layout
+     * @return the decoding function
      */
-    public static IDecodingFunction<TmTransferFrame> decodingFunction(boolean fecfPresent) {
-        return decodingFunction(fecfPresent, 0, 0);
-    }
-
-    /**
-     * Decoding function for TM frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     *
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     * @return the TM frame decoding function
-     */
-    public static IDecodingFunction<TmTransferFrame> decodingFunction(boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        return input -> new TmTransferFrame(input, fecfPresent, securityHeaderLength, securityTrailerLength);
+    public static IDecodingFunction<TmTransferFrame> decodingFunction(TmFrameConfiguration configuration) {
+        return input -> new TmTransferFrame(input, configuration);
     }
 
     private final int masterChannelFrameCount;
@@ -83,28 +70,15 @@ public class TmTransferFrame extends AbstractTransferFrame {
     private final int securityTrailerLength;
 
     /**
-     * Constructor of a TM transfer frame, assuming no security protocol used.
+     * Decodes one complete transfer frame.
      *
-     * @param frame the frame data
-     * @param fecfPresent true if the FECF is present, false otherwise
+     * @param frame complete frame bytes
+     * @param configuration managed frame layout
      */
-    public TmTransferFrame(byte[] frame, boolean fecfPresent) {
-        this(frame, fecfPresent, 0, 0);
-    }
-
-    /**
-     * Constructor of a TM transfer frame.
-     *
-     * @param frame the frame data
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     */
-    public TmTransferFrame(byte[] frame, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        super(frame, fecfPresent);
-
-        this.securityHeaderLength = securityHeaderLength;
-        this.securityTrailerLength = securityTrailerLength;
+    public TmTransferFrame(byte[] frame, TmFrameConfiguration configuration) {
+        super(frame, configuration.isFecfPresent());
+        this.securityHeaderLength = configuration.getSecurityHeaderLength();
+        this.securityTrailerLength = configuration.getSecurityTrailerLength();
 
         ByteBuffer in = ByteBuffer.wrap(frame);
         short twoOctets = in.getShort();
@@ -117,12 +91,12 @@ public class TmTransferFrame extends AbstractTransferFrame {
         }
 
         transferFrameVersionNumber = tfvn;
-        spacecraftId = (short) ((twoOctets & (short) 0x3FF0) >> 4);
+        spacecraftId = (twoOctets & (short) 0x3FF0) >> 4;
         virtualChannelId = (short) ((twoOctets & (short) 0x000E) >> 1);
         ocfPresent = (twoOctets & (short) 0x0001) != 0;
 
         masterChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
-        virtualChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
+        virtualChannelFrameCount = Byte.toUnsignedInt(in.get());
 
         twoOctets = in.getShort();
 
@@ -167,9 +141,9 @@ public class TmTransferFrame extends AbstractTransferFrame {
         // OCF
         if(ocfPresent) {
             if(fecfPresent) {
-                ocfStart = (short) (frame.length - 6);
+                ocfStart = frame.length - 6;
             } else {
-                ocfStart = (short) (frame.length - 4);
+                ocfStart = frame.length - 4;
             }
         } else {
             ocfStart = -1;
@@ -363,4 +337,12 @@ public class TmTransferFrame extends AbstractTransferFrame {
                 ", valid=" + valid +
                 '}';
     }
+
+    @Override
+    public TmTransferFrame withWireImage(byte[] wire) {
+        TmTransferFrame result = new TmTransferFrame(wire, new TmFrameConfiguration(fecfPresent, securityHeaderLength, securityTrailerLength));
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
 }

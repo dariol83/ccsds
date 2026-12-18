@@ -24,6 +24,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.FixedLengthChannelReader;
 import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -55,7 +56,8 @@ public class TmTcpConnector extends AbstractTcpConnector {
 		this.securityTrailerLength = configuration.getIntProperty(TmTcpConnector.SEC_TRAILER_LENGTH_ID);
 		this.frameLength = configuration.getIntProperty(TmTcpConnector.FRAME_LENGTH_ID);
 
-		this.decoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(super.fecfPresent, this.securityHeaderLength, this.securityTrailerLength));
+		this.decoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(
+		        new TmFrameConfiguration(super.fecfPresent, this.securityHeaderLength, this.securityTrailerLength)));
 		if(this.asmPresent) {
 			this.decoder.addDecodingFunction(new TmAsmDecoder());
 		}

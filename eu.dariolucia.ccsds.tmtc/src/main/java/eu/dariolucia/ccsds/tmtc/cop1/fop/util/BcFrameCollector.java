@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.fop.util;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TcVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.util.TransferFrameCollector;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 
@@ -24,14 +24,14 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
- * This class is a collector of BC frames that wraps a {@link TcSenderVirtualChannel} object. This object can be used as constructor argument when building a {@link eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine}
+ * This class is a collector of BC frames that wraps a {@link TcVirtualChannelSender} object. This object can be used as constructor argument when building a {@link eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine}
  * instance, if you want to delegate the creation of the BC frames directly to the provided TC-sender virtual channel.
  */
 public class BcFrameCollector extends TransferFrameCollector<TcTransferFrame> implements Supplier<TcTransferFrame>, IntFunction<TcTransferFrame> {
 
-    private final TcSenderVirtualChannel virtualChannel;
+    private final TcVirtualChannelSender virtualChannel;
 
-    public BcFrameCollector(TcSenderVirtualChannel virtualChannel) {
+    public BcFrameCollector(TcVirtualChannelSender virtualChannel) {
         super(o -> o.getFrameType() == TcTransferFrame.FrameType.BC);
         this.virtualChannel = virtualChannel;
         this.virtualChannel.register(this);

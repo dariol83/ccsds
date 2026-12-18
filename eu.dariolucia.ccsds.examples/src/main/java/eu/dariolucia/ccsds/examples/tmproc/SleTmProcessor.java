@@ -36,11 +36,12 @@ import eu.dariolucia.ccsds.sle.utl.si.ServiceInstanceState;
 import eu.dariolucia.ccsds.sle.utl.si.raf.RafRequestedFrameQualityEnum;
 import eu.dariolucia.ccsds.sle.utl.si.raf.RafServiceInstance;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -124,9 +125,9 @@ public class SleTmProcessor {
         rafSi.configure();
 
         // Prepare the virtual channel objects (from 0 to 7)
-        TmReceiverVirtualChannel[] virtualChannels = new TmReceiverVirtualChannel[8];
+        TmVirtualChannelReceiver[] virtualChannels = new TmVirtualChannelReceiver[8];
         for(int i = 0; i < virtualChannels.length; ++i) {
-            virtualChannels[i] = new TmReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+            virtualChannels[i] = new TmVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
         }
         VirtualChannelReceiverDemux masterChannelDemuxer = new VirtualChannelReceiverDemux(virtualChannels);
         // Then the packet identifier and decoder
@@ -150,7 +151,7 @@ public class SleTmProcessor {
                     // Get the frame
                     byte[] data = ((RafTransferDataInvocation) operation).getData().value;
                     // Create the frame object
-                    TmTransferFrame frame = new TmTransferFrame(data, useFecf);
+                    TmTransferFrame frame = new TmTransferFrame(data, new TmFrameConfiguration(useFecf));
                     // Process the frame (packet extraction, packet identification, parameter extraction, parameter printing)
                     masterChannelDemuxer.processFrame(frame);
                 }
@@ -196,7 +197,7 @@ public class SleTmProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
                 @Override
-                public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+                public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                     System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s",
                             receivedFrame.getClass().getSimpleName(),
                             receivedFrame.getSpacecraftId(),
@@ -210,7 +211,7 @@ public class SleTmProcessor {
                 }
 
                 @Override
-                public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+                public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                     SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                     try {
                         // Identify the packet
@@ -252,17 +253,17 @@ public class SleTmProcessor {
                 }
 
                 @Override
-                public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+                public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
                     // Not used
                 }
 
                 @Override
-                public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+                public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                     // Not used
                 }
 
                 @Override
-                public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+                public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
                     // Not used
                 }
             };

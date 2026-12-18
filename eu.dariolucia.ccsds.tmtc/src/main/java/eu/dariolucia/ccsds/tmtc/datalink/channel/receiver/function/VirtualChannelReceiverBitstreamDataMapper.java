@@ -16,7 +16,8 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractTmTcAosVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.BitstreamData;
 
@@ -27,7 +28,7 @@ import eu.dariolucia.ccsds.tmtc.transport.pdu.BitstreamData;
  */
 public class VirtualChannelReceiverBitstreamDataMapper<T extends AbstractTransferFrame> extends AbstractVirtualChannelReceiverMapper<T, BitstreamData> {
 
-    public VirtualChannelReceiverBitstreamDataMapper(AbstractReceiverVirtualChannel<T> virtualChannel) {
+    public VirtualChannelReceiverBitstreamDataMapper(AbstractTmTcAosVirtualChannelReceiver<T> virtualChannel) {
         super(virtualChannel);
     }
 
@@ -37,7 +38,7 @@ public class VirtualChannelReceiverBitstreamDataMapper<T extends AbstractTransfe
     }
 
     @Override
-    public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+    public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
         this.data.set(new BitstreamData(data, numBits));
     }
 

@@ -19,7 +19,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.sender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 
 /**
- * Sink interface that is used by an {@link AbstractSenderVirtualChannel} to notify the generation of a transfer
+ * Sink interface that is used by an {@link AbstractVirtualChannelSender} to notify the generation of a transfer
  * frame, following a request to dispatch user data (in the form of plain data, packets or bitstreams).
  *
  * @param <T> the type of the frame that it is notified
@@ -34,6 +34,6 @@ public interface IVirtualChannelSenderOutput<T extends AbstractTransferFrame> {
      * @param generatedFrame The received frame
      * @param bufferedBytes the number of bytes still in the virtual channel buffer
      */
-    void transferFrameGenerated(AbstractSenderVirtualChannel<T> vc, T generatedFrame, int bufferedBytes);
+    void transferFrameGenerated(AbstractVirtualChannelSender<T> vc, T generatedFrame, int bufferedBytes);
 
 }

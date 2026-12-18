@@ -18,6 +18,7 @@ package eu.dariolucia.ccsds.inspector.connectors.file;
 
 import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -39,6 +40,7 @@ public class TmCaduFileConnector extends AbstractAsciiFileConnector {
 
 	@Override
 	protected AnnotatedObject getData(byte[] frame) {
-		return new TmTransferFrame(Arrays.copyOfRange(frame, asmLength, frame.length - rsLength), this.fecfPresent);
+		return new TmTransferFrame(Arrays.copyOfRange(frame, asmLength, frame.length - rsLength),
+		        new TmFrameConfiguration(this.fecfPresent));
 	}
 }

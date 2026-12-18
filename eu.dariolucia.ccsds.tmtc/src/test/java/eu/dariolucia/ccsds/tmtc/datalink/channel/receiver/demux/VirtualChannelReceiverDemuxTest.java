@@ -21,10 +21,11 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -40,9 +41,9 @@ class VirtualChannelReceiverDemuxTest {
     @Test
     public void testTmVc0SpacePacket() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Create a virtual channel for VC7
-        TmReceiverVirtualChannel vc7 = new TmReceiverVirtualChannel(7, VirtualChannelAccessMode.DATA, true);
+        TmVirtualChannelReceiver vc7 = new TmVirtualChannelReceiver(7, VirtualChannelAccessMode.DATA, true);
         // Create a VC demux for VC0 and VC7
         VirtualChannelReceiverDemux demux = new VirtualChannelReceiverDemux(vc0, vc7);
         // Subscribe a packet collector for VC0
@@ -51,12 +52,12 @@ class VirtualChannelReceiverDemuxTest {
         List<byte[]> idleFrames = new CopyOnWriteArrayList<>();
         IVirtualChannelReceiverOutput channelListener = new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
 
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 assertEquals(0, vc.getVirtualChannelId());
                 if(qualityIndicator) {
                     goodPackets.add(packet);
@@ -66,19 +67,19 @@ class VirtualChannelReceiverDemuxTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
                 assertEquals(7, vc.getVirtualChannelId());
                 assertTrue(frame.isIdleFrame());
                 idleFrames.add(data);
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         };
@@ -91,7 +92,7 @@ class VirtualChannelReceiverDemuxTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(demux); // Push to the demux
         // Check the list of packets
         assertEquals(613, goodPackets.size());
@@ -102,7 +103,7 @@ class VirtualChannelReceiverDemuxTest {
     @Test
     public void testTmVc0MissingHandler() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Unhandled frames
         List<AbstractTransferFrame> notHandled = new LinkedList<>();
         // Create a VC demux for VC0 and VC7
@@ -113,12 +114,12 @@ class VirtualChannelReceiverDemuxTest {
         List<byte[]> idleFrames = new CopyOnWriteArrayList<>();
         IVirtualChannelReceiverOutput channelListener = new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 //
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 assertEquals(0, vc.getVirtualChannelId());
                 if(qualityIndicator) {
                     goodPackets.add(packet);
@@ -128,19 +129,19 @@ class VirtualChannelReceiverDemuxTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
                 assertEquals(7, vc.getVirtualChannelId());
                 assertTrue(frame.isIdleFrame());
                 idleFrames.add(data);
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         };
@@ -152,7 +153,7 @@ class VirtualChannelReceiverDemuxTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(demux); // Push to the demux
         // Check the list of packets
         assertEquals(613, goodPackets.size());
@@ -164,13 +165,13 @@ class VirtualChannelReceiverDemuxTest {
     @Test
     public void testDoubleRegistration() {
         // Create a virtual channel for VC0
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Unhandled frames
         List<AbstractTransferFrame> notHandled = new LinkedList<>();
         // Create a VC demux for VC0 and VC7
         VirtualChannelReceiverDemux demux = new VirtualChannelReceiverDemux(notHandled::add, vc0);
         // Register again vc0
-        TmReceiverVirtualChannel vc0double = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0double = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         try {
             demux.register(vc0);
             fail("IllegalArgumentException expected");

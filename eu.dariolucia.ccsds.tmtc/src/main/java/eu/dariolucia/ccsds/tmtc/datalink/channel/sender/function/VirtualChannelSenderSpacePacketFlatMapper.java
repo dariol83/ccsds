@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 
@@ -27,7 +27,7 @@ import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
  */
 public class VirtualChannelSenderSpacePacketFlatMapper<T extends AbstractTransferFrame> extends AbstractVirtualChannelSenderFlatMapper<T, SpacePacket> {
 
-    public VirtualChannelSenderSpacePacketFlatMapper(AbstractSenderVirtualChannel<T> sender) {
+    public VirtualChannelSenderSpacePacketFlatMapper(AbstractVirtualChannelSender<T> sender) {
         super(sender);
     }
 

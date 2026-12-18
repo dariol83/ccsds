@@ -34,11 +34,12 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.FixedLengthChannelReader;
 import eu.dariolucia.ccsds.tmtc.coding.reader.IChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -124,7 +125,8 @@ public class TmCaduFileProcessor {
                             + TmAsmEncoder.DEFAULT_ATTACHED_SYNC_MARKER.length  // Assume CCSDS ASM (4 bytes)
                             + this.frameLength / 223 * 32); // Assume a RS 223/255 encoding
             // Then the channel decoder
-            ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(this.useFecf));
+            ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(
+                    new TmFrameConfiguration(this.useFecf)));
             // Add ASM decoder
             channelDecoder.addDecodingFunction(new TmAsmDecoder());
             // Add derandomization if set
@@ -136,9 +138,9 @@ public class TmCaduFileProcessor {
             // Configure the decoder
             channelDecoder.configure();
             // Then allocate the virtual channel objects (from 0 to 7)
-            TmReceiverVirtualChannel[] virtualChannels = new TmReceiverVirtualChannel[8];
+            TmVirtualChannelReceiver[] virtualChannels = new TmVirtualChannelReceiver[8];
             for (int i = 0; i < virtualChannels.length; ++i) {
-                virtualChannels[i] = new TmReceiverVirtualChannel(i, VirtualChannelAccessMode.PACKET, true);
+                virtualChannels[i] = new TmVirtualChannelReceiver(i, VirtualChannelAccessMode.PACKET, true);
             }
             VirtualChannelReceiverDemux masterChannelDemuxer = new VirtualChannelReceiverDemux(virtualChannels);
             // Then prepare the packet identifier and decoder, if definition file is provided: for identification use only the type 'TM'
@@ -169,7 +171,7 @@ public class TmCaduFileProcessor {
     private IVirtualChannelReceiverOutput buildVirtualChannelReceiverOutput(IPacketIdentifier packetIdentifier, IPacketDecoder packetDecoder) {
         return new IVirtualChannelReceiverOutput() {
                 @Override
-                public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+                public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                     System.out.printf("%s, %d, %d, %s, %d, %d, %s, %s, %s\n",
                             receivedFrame.getClass().getSimpleName(),
                             receivedFrame.getSpacecraftId(),
@@ -183,7 +185,7 @@ public class TmCaduFileProcessor {
                 }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
                 System.out.printf("GAP, %d, %d, %d, %d\n",
                         vc.getVirtualChannelId(),
                         expectedVc,
@@ -192,7 +194,7 @@ public class TmCaduFileProcessor {
             }
 
             @Override
-                public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+                public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                     SpacePacket sp = new SpacePacket(packet, qualityIndicator);
                     try {
                         // Identify the packet

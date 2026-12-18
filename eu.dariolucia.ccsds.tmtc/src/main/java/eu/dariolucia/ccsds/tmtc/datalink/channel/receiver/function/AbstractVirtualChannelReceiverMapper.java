@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -37,14 +37,13 @@ import java.util.function.Function;
  */
 public abstract class AbstractVirtualChannelReceiverMapper<T extends AbstractTransferFrame, K> implements Function<T, K>, IVirtualChannelReceiverOutput {
 
-    private final AbstractReceiverVirtualChannel<T> virtualChannel;
+    private final AbstractVirtualChannelReceiver<T> virtualChannel;
     private volatile boolean disposed = false;
-    protected AtomicReference<K> data = null;
+    protected final AtomicReference<K> data = new AtomicReference<>();
 
-    public AbstractVirtualChannelReceiverMapper(AbstractReceiverVirtualChannel<T> virtualChannel) {
+    public AbstractVirtualChannelReceiverMapper(AbstractVirtualChannelReceiver<T> virtualChannel) {
         this.virtualChannel = virtualChannel;
         this.virtualChannel.register(this);
-        this.data = new AtomicReference<>();
     }
 
     public int getVirtualChannelId() {
@@ -57,8 +56,12 @@ public abstract class AbstractVirtualChannelReceiverMapper<T extends AbstractTra
             throw new IllegalStateException("Virtual channel mapper disposed");
         }
         this.data.set(createEmptyData());
-        this.virtualChannel.processFrame(t);
-        return data.get();
+        try {
+            this.virtualChannel.processFrame(t);
+            return data.get();
+        } finally {
+            this.data.set(null);
+        }
     }
 
     protected abstract K createEmptyData();
@@ -69,27 +72,27 @@ public abstract class AbstractVirtualChannelReceiverMapper<T extends AbstractTra
     }
 
     @Override
-    public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+    public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
         // Not used
     }
 
     @Override
-    public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         // Not used
     }
 
     @Override
-    public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+    public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
         // Not used
     }
 
     @Override
-    public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+    public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
         // Not used
     }
 
     @Override
-    public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+    public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
         // Not used
     }
 }

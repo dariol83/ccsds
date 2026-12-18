@@ -16,6 +16,8 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.farm;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
+
 /**
  * Listener interface for FARM status.
  */
@@ -28,5 +30,18 @@ public interface IFarmObserver {
      * @param status the FARM status
      */
     void statusReport(FarmEngine engine, FarmStatus status);
+
+    /**
+     * Reports failure in the downstream consumer of an accepted frame.
+     * Called on the delivery thread. The CLCW reflects FARM acceptance,
+     * and delivery continues with subsequent frames.
+     *
+     * @param engine the reporting FARM
+     * @param frame accepted frame whose delivery failed
+     * @param cause exception from the downstream consumer
+     */
+    default void deliveryFailed(FarmEngine engine, AbstractCop1TransferFrame frame, RuntimeException cause) {
+        // Optional callback.
+    }
 
 }

@@ -16,6 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.cop1.fop;
 
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.pdu.Clcw;
 
@@ -23,11 +24,14 @@ import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -40,10 +44,12 @@ public class FopEngine {
     public static final String ANNOTATION_BC_FRAME_TAG = "##BC_FRAME_TAG";
 
     private final int virtualChannelId;
+    private final Predicate<AbstractCop1TransferFrame> frameValidator;
+    private final BiFunction<AbstractCop1TransferFrame, Integer, AbstractCop1TransferFrame> prepareFrame;
     private final Supplier<Integer> nextVirtualChannelFrameCounterGetter;
     private final Consumer<Integer> nextVirtualChannelFrameCounterSetter;
-    private final Supplier<TcTransferFrame> bcFrameUnlockFactory;
-    private final IntFunction<TcTransferFrame> bcFrameSetVrFactory;
+    private final Supplier<? extends AbstractCop1TransferFrame> bcFrameUnlockFactory;
+    private final IntFunction<? extends AbstractCop1TransferFrame> bcFrameSetVrFactory;
 
     private final ExecutorService fopExecutor;
 
@@ -54,7 +60,7 @@ public class FopEngine {
     private final List<IFopObserver> observers = new CopyOnWriteArrayList<>();
 
     private final AtomicReference<FopOperationStatus> pendingAcceptRejectResult = new AtomicReference<>();
-    private final AtomicReference<TcTransferFrame> pendingAcceptRejectFrame = new AtomicReference<>();
+    private final AtomicReference<AbstractCop1TransferFrame> pendingAcceptRejectFrame = new AtomicReference<>();
     private final AtomicReference<FopEvent.EventNumber> pendingEventResult = new AtomicReference<>();
 
     private final AtomicReference<Object[]> pendingInitAd = new AtomicReference<>();
@@ -64,7 +70,7 @@ public class FopEngine {
      * this is a function called asynchronously by the lowLevelExecutor, which returns true (frame accepted) or false
      * (frame rejected). There is no abort() operation defined in this implementation.
      */
-    private final Function<TcTransferFrame, Boolean> output;
+    private final Function<AbstractCop1TransferFrame, Boolean> output;
 
     private final Timer fopTimer;
 
@@ -95,7 +101,7 @@ public class FopEngine {
      * FDU is on the Wait_Queue, this means that the Higher Procedures have not yet received an
      * 'Accept Response' for the corresponding 'Request to Transfer FDU'.
      */
-    private final AtomicReference<TcTransferFrame> waitQueue = new AtomicReference<>(null);
+    private final AtomicReference<AbstractCop1TransferFrame> waitQueue = new AtomicReference<>(null);
     /**
      * Whether or not a ‘Transmit Request for Frame’ can be sent for AD. If true, means READY.
      */
@@ -162,7 +168,7 @@ public class FopEngine {
 
     /**
      * Constructor of the FOP engine.
-     * Being this class fully decoupled from the way {@link TcTransferFrame} are constructed and forwarded to the encoding
+     * Being this class fully decoupled from the way {@link AbstractCop1TransferFrame} are constructed and forwarded to the encoding
      * layer, the constructor accepts functional objects for the operations to be delegated to the external interfaces.
      *
      * @param virtualChannelId the TC virtual channel ID controlled by this FOP entity
@@ -170,32 +176,61 @@ public class FopEngine {
      * @param nextVirtualChannelFrameCounterSetter a {@link Consumer} function to set the next virtual channel frame counter
      * @param bcFrameUnlockFactory a {@link Function} to build a BC frame for FARM unlock
      * @param bcFrameSetVrFactory a {@link Function} to build a BC frame for FARM Set_V(R)
-     * @param output a {@link Consumer} function to forward {@link TcTransferFrame} as output of the FOP engine
+     * @param output a {@link Consumer} function to forward {@link AbstractCop1TransferFrame} as output of the FOP engine
      */
-    public FopEngine(int virtualChannelId, Supplier<Integer> nextVirtualChannelFrameCounterGetter, Consumer<Integer> nextVirtualChannelFrameCounterSetter, Supplier<TcTransferFrame> bcFrameUnlockFactory, IntFunction<TcTransferFrame> bcFrameSetVrFactory, Function<TcTransferFrame, Boolean> output) {
+    public FopEngine(int virtualChannelId, Supplier<Integer> nextVirtualChannelFrameCounterGetter,
+                     Consumer<Integer> nextVirtualChannelFrameCounterSetter, Supplier<TcTransferFrame> bcFrameUnlockFactory,
+                     IntFunction<TcTransferFrame> bcFrameSetVrFactory, Function<TcTransferFrame, Boolean> output) {
+        this(virtualChannelId, nextVirtualChannelFrameCounterGetter, nextVirtualChannelFrameCounterSetter,
+                bcFrameUnlockFactory, bcFrameSetVrFactory, output == null ? null : frame -> output.apply((TcTransferFrame) frame),
+                TcTransferFrame.class::isInstance, null);
+    }
+
+    /**
+     * Creates a FOP for caller-managed frame admission and first-release finalization.
+     * Retransmission reuses the finalized frame held in the sent queue.
+     *
+     * @param virtualChannelId virtual channel controlled by this FOP
+     * @param nextVirtualChannelFrameCounterGetter reads the next AD sequence number
+     * @param nextVirtualChannelFrameCounterSetter updates the next AD sequence number
+     * @param bcFrameUnlockFactory supplies a BC Unlock frame
+     * @param bcFrameSetVrFactory supplies a BC Set V(R) frame
+     * @param output lower-layer transmission function returning acceptance. A runtime exception
+     *               from the function is reported to the FOP as a lower-layer rejection
+     * @param frameValidator checks whether a user frame can enter the state machine
+     * @param prepareFrame finalizes a frame on first release. Its sequence argument is -1 for bypass frames
+     */
+    public FopEngine(int virtualChannelId, Supplier<Integer> nextVirtualChannelFrameCounterGetter,
+                      Consumer<Integer> nextVirtualChannelFrameCounterSetter,
+                      Supplier<? extends AbstractCop1TransferFrame> bcFrameUnlockFactory,
+                      IntFunction<? extends AbstractCop1TransferFrame> bcFrameSetVrFactory,
+                      Function<AbstractCop1TransferFrame, Boolean> output, Predicate<AbstractCop1TransferFrame> frameValidator,
+                      BiFunction<AbstractCop1TransferFrame, Integer, AbstractCop1TransferFrame> prepareFrame) {
         this.virtualChannelId = virtualChannelId;
         this.nextVirtualChannelFrameCounterGetter = nextVirtualChannelFrameCounterGetter;
         this.nextVirtualChannelFrameCounterSetter = nextVirtualChannelFrameCounterSetter;
         this.bcFrameUnlockFactory = bcFrameUnlockFactory;
         this.bcFrameSetVrFactory = bcFrameSetVrFactory;
         this.output = output;
+        this.frameValidator = frameValidator;
+        this.prepareFrame = prepareFrame;
         this.fopExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r);
             t.setDaemon(true);
-            t.setName("FOP Entity Processor for TC VC " + virtualChannelId);
+            t.setName("FOP Entity Processor for VC " + virtualChannelId);
             FopEngine.this.confinementThread = t;
             return t;
         });
         this.lowLevelExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r);
             t.setDaemon(true);
-            t.setName("FOP Entity Low Level for TC VC " + virtualChannelId);
+            t.setName("FOP Entity Low Level for VC " + virtualChannelId);
             return t;
         });
         //
         this.state = new S6FopState(this); // In principle, the ‘Initial’ State is the first state entered by the state machine for a particular Virtual Channel.
         //
-        this.fopTimer = new Timer("FOP TC VC " + virtualChannelId + " Timer");
+        this.fopTimer = new Timer("FOP VC " + virtualChannelId + " Timer");
     }
 
     /**
@@ -238,6 +273,15 @@ public class FopEngine {
      * @param qualifier the directive qualifier: if not meaningful, this argument can assume any value
      */
     public void directive(Object tag, FopDirective directive, int qualifier) {
+        if (prepareFrame != null) {
+            if ((directive == FopDirective.SET_V_S || directive == FopDirective.INIT_AD_WITH_SET_V_R)
+                    && (qualifier < 0 || qualifier > 255)) {
+                throw new IllegalArgumentException("COP-1 sequence number must fit one octet");
+            }
+            if (directive == FopDirective.SET_FOP_SLIDING_WINDOW && (qualifier < 1 || qualifier > 255)) {
+                throw new IllegalArgumentException("COP-1 sending window must contain 1 to 255 frames");
+            }
+        }
         fopExecutor.execute(() -> processDirective(tag, directive, qualifier));
     }
 
@@ -253,10 +297,23 @@ public class FopEngine {
      * @throws InterruptedException in case the invoking thread is interrupted
      */
     public boolean transmit(TcTransferFrame frame, int timeoutMillis) throws InterruptedException {
+        return transmit((AbstractCop1TransferFrame) frame, timeoutMillis);
+    }
+
+    /**
+     * Requests transmission and waits for COP-1 acceptance of the request.
+     *
+     * @param frame the data frame to transmit
+     * @param timeoutMillis time to wait for acceptance
+     * @return true on acceptance
+     * @throws InterruptedException if the waiting thread is interrupted
+     */
+    public boolean transmit(AbstractCop1TransferFrame frame, int timeoutMillis) throws InterruptedException {
+        checkFrame(frame);
         long expirationTime = System.currentTimeMillis() + timeoutMillis;
-        if(frame.getFrameType() == TcTransferFrame.FrameType.BD) {
+        if(frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BD) {
             return transmitSyncBD(frame, expirationTime);
-        } else if(frame.getFrameType() == TcTransferFrame.FrameType.AD) {
+        } else if(frame.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD) {
             return transmitSyncAD(frame, expirationTime);
         } else {
             throw new IllegalArgumentException("This method can be invoked only for BD and AD frames");
@@ -271,7 +328,7 @@ public class FopEngine {
      * @return true if the request was accepted, false it is was rejected or the timeout expired
      * @throws InterruptedException in case the invoking thread is interrupted
      */
-    private boolean transmitSyncBD(TcTransferFrame frame, long expirationTime) throws InterruptedException {
+    private boolean transmitSyncBD(AbstractCop1TransferFrame frame, long expirationTime) throws InterruptedException {
         synchronized (pendingAcceptRejectFrame) {
             pendingAcceptRejectFrame.set(frame);
             pendingEventResult.set(null);
@@ -299,7 +356,7 @@ public class FopEngine {
      * @return true if the request was accepted, false it is was rejected or the timeout expired
      * @throws InterruptedException in case the invoking thread is interrupted
      */
-    private boolean transmitSyncAD(TcTransferFrame frame, long expirationTime) throws InterruptedException {
+    private boolean transmitSyncAD(AbstractCop1TransferFrame frame, long expirationTime) throws InterruptedException {
         synchronized (pendingAcceptRejectFrame) {
             pendingAcceptRejectFrame.set(frame);
             pendingAcceptRejectResult.set(null);
@@ -329,7 +386,17 @@ public class FopEngine {
      * @param frame the frame to transmit
      */
     public void transmit(TcTransferFrame frame) {
-        switch(frame.getFrameType()) {
+        transmit((AbstractCop1TransferFrame) frame);
+    }
+
+    /**
+     * Requests asynchronous transmission of a data frame of the managed type.
+     *
+     * @param frame the data frame to transmit
+     */
+    public void transmit(AbstractCop1TransferFrame frame) {
+        checkFrame(frame);
+        switch(frame.getCop1FrameType()) {
             case AD:
                 fopExecutor.execute(() -> processAdFrame(frame));
             break;
@@ -337,13 +404,19 @@ public class FopEngine {
                 fopExecutor.execute(() -> processBdFrame(frame));
             break;
             default:
-                throw new IllegalArgumentException("TC Transfer Frame detected unsupported type for transmit operation: " + frame.getFrameType());
+                throw new IllegalArgumentException("Unsupported COP-1 data frame type: " + frame.getCop1FrameType());
+        }
+    }
+
+    private void checkFrame(AbstractCop1TransferFrame frame) {
+        if (!frameValidator.test(frame)) {
+            throw new IllegalArgumentException("Frame disagrees with the managed FOP configuration");
         }
     }
 
     /**
      * Inform the FOP entity about the arrival of a new CLCW. The CLCW is processed only if reports COP-1 in effect, and
-     * matches the TC VC specified at FOP engine construction time.
+     * matches the VC specified at FOP engine construction time.
      *
      * @param clcw the CLCW to process
      */
@@ -361,8 +434,8 @@ public class FopEngine {
      *     <li>the internal executors are shutdown</li>
      * </ul>
      *
-     * Calling other methods after that this method is invoked will likely cause the raising of {@link java.lang.reflect.InvocationTargetException}
-     * due to the fact that the executors are shut down.
+     * Late internal callbacks are discarded once their executor shuts down. Requests submitted
+     * by callers after shutdown can throw {@link RejectedExecutionException}.
      */
     public void dispose() {
         fopExecutor.submit(() -> {
@@ -392,13 +465,13 @@ public class FopEngine {
     void purgeSentQueue() {
         checkThreadAccess();
         for(TransferFrameStatus tfs : this.sentQueue) {
-            if(tfs.getFrame().getFrameType() == TcTransferFrame.FrameType.BC && this.pendingInitAd.get() != null) {
+            if(tfs.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC && this.pendingInitAd.get() != null) {
                 // Directive: not on the standard
                 Object[] directive = this.pendingInitAd.getAndSet(null);
                 observers.forEach(o -> o.directiveNotification(this, FopOperationStatus.NEGATIVE_CONFIRM, directive[0], (FopDirective) directive[1], (int) directive[2]));
             } else {
                 // Frame
-                observers.forEach(o -> o.transferNotification(this, FopOperationStatus.NEGATIVE_CONFIRM, tfs.getFrame()));
+                observers.forEach(o -> o.transferNotification(this, FopOperationStatus.NEGATIVE_CONFIRM, tfs.request));
             }
         }
         this.sentQueue.clear();
@@ -424,17 +497,29 @@ public class FopEngine {
      *
      * @param frame the frame to send
      */
-    void transmitTypeAdFrame(TcTransferFrame frame) {
+    void transmitTypeAdFrame(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
-        // a) // Not needed, handled by tcVc object
+        AbstractCop1TransferFrame wireFrame = frame;
+        if (prepareFrame != null) {
+            int sequence = nextVirtualChannelFrameCounterGetter.get();
+            try {
+                wireFrame = prepareFrame.apply(frame, sequence);
+            } catch (RuntimeException e) {
+                reject(frame);
+                return;
+            }
+            nextVirtualChannelFrameCounterSetter.accept((sequence + 1) & 0xFF);
+        }
+        accept(frame);
         boolean sentQueueWasEmpty = this.sentQueue.isEmpty(); // in preparation for c)
-        this.sentQueue.add(new TransferFrameStatus(frame)); // b)
+        this.sentQueue.add(new TransferFrameStatus(frame, wireFrame)); // b)
         if(sentQueueWasEmpty) {
             this.transmissionCount = 1; // c)
         }
         restartTimer(); // d)
         setAdOutReadyFlag(false); // e)
-        lowLevelExecutor.execute(() -> forwardToOutput(frame)); // f)
+        AbstractCop1TransferFrame frameToTransmit = wireFrame;
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(frameToTransmit)); // f)
     }
 
     /**
@@ -442,15 +527,16 @@ public class FopEngine {
      * transmission.
      * Ref. 5.2.5
      *
-     * @param frame the frame to send
+     * @param frame the request frame
+     * @param wireFrame the finalized frame to send
      */
-    void transmitTypeBcFrame(TcTransferFrame frame) {
+    private void transmitTypeBcFrame(AbstractCop1TransferFrame frame, AbstractCop1TransferFrame wireFrame) {
         checkThreadAccess();
-        this.sentQueue.add(new TransferFrameStatus(frame)); // a)
+        this.sentQueue.add(new TransferFrameStatus(frame, wireFrame)); // a)
         this.transmissionCount = 1; // b)
         restartTimer(); // c)
         setBcOutReadyFlag(false); // d)
-        lowLevelExecutor.execute(() -> forwardToOutput(frame)); // e)
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(wireFrame)); // e)
     }
 
     /**
@@ -460,10 +546,22 @@ public class FopEngine {
      *
      * @param frame the frame to send
      */
-    void transmitTypeBdFrame(TcTransferFrame frame) {
+    void transmitTypeBdFrame(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
         setBdOutReadyFlag(false); // a)
-        lowLevelExecutor.execute(() -> forwardToOutput(frame)); // b)
+        AbstractCop1TransferFrame wireFrame;
+        try {
+            wireFrame = prepareBypassFrame(frame);
+        } catch (RuntimeException e) {
+            // Report the same lower-layer failure as a frame rejected during transmission.
+            lowerLayer(frame, false);
+            return;
+        }
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(wireFrame)); // b)
+    }
+
+    private AbstractCop1TransferFrame prepareBypassFrame(AbstractCop1TransferFrame frame) {
+        return prepareFrame == null ? frame : prepareFrame.apply(frame, -1);
     }
 
     /**
@@ -474,7 +572,7 @@ public class FopEngine {
         // a) Abort request to lower procedures not provided
         this.transmissionCount++; // b)
         restartTimer(); // c)
-        this.sentQueue.stream().filter(o -> o.getFrame().getFrameType() == TcTransferFrame.FrameType.AD).forEach(o -> o.setToBeRetransmitted(true)); // d)
+        this.sentQueue.stream().filter(o -> o.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD).forEach(o -> o.setToBeRetransmitted(true)); // d)
     }
 
     /**
@@ -485,7 +583,7 @@ public class FopEngine {
         // a) Abort request to lower procedures not provided
         this.transmissionCount++; // b)
         restartTimer(); // c)
-        this.sentQueue.stream().filter(o -> o.getFrame().getFrameType() == TcTransferFrame.FrameType.BC).forEach(o -> o.setToBeRetransmitted(true)); // d)
+        this.sentQueue.stream().filter(o -> o.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC).forEach(o -> o.setToBeRetransmitted(true)); // d)
     }
 
     /**
@@ -507,15 +605,15 @@ public class FopEngine {
         while(acked && !this.sentQueue.isEmpty()) {
             TransferFrameStatus next = this.sentQueue.element(); // Inspect the first frame
             // No BC frames should be present here
-            if(next.getFrame().getFrameType() == TcTransferFrame.FrameType.BC) {
+            if(next.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC) {
                 throw new IllegalStateException("No BC frames should be present in the sent queue when calling removeAckFramesFromSentQueue()");
             }
             
             // If the set contains the frame count, all fine
-            int currentNNR = next.getFrame().getVirtualChannelFrameCount();
+            int currentNNR = Math.toIntExact(next.getFrame().getVirtualChannelFrameCount());
             if(expander.contains(currentNNR)) {
                 // Acked - Confirm
-                confirm(next.getFrame()); // a)
+                confirm(next.request); // a)
                 this.sentQueue.remove();
                 // Update NN(R)
                 this.expectedAckFrameSequenceNumber = (this.expectedAckFrameSequenceNumber + 1) % 256; // b)
@@ -540,11 +638,11 @@ public class FopEngine {
             // a 'BC_Accept' Response is received from the Lower Procedures for the outstanding 'Transmit
             // Request for (BC) Frame', setting the BC_Out_Flag to 'Ready'. // NOSONAR not a block of code
         } else { // b)
-            Optional<TransferFrameStatus> optBcFrame = this.sentQueue.stream().filter(o -> o.getFrame().getFrameType() == TcTransferFrame.FrameType.BC).findFirst();
+            Optional<TransferFrameStatus> optBcFrame = this.sentQueue.stream().filter(o -> o.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC).findFirst();
             if(optBcFrame.isPresent() && optBcFrame.get().isToBeRetransmitted()) {
                 setBcOutReadyFlag(false);
                 optBcFrame.get().setToBeRetransmitted(false); // Not specified by the state machine, but if this is not done, the accept() of the lower procedure will trigger again a lookDirective that will send this
-                lowLevelExecutor.execute(() -> forwardToOutput(optBcFrame.get().getFrame()));
+                executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(optBcFrame.get().getFrame()));
             }
         }
     }
@@ -562,19 +660,20 @@ public class FopEngine {
             // Checking if a Type-AD Transfer Frame on the Sent_Queue is flagged 'To_Be_Retransmitted'. If so, the flag
             // is set to 'Not_Ready' and a copy of the first such AD Transfer Frame is passed to the Lower Procedures as a parameter
             // of a 'Transmit Request for (AD) Frame' and the To_Be_Retransmitted_Flag for that Transfer Frame is reset. // NOSONAR not a block of code
-            Optional<TransferFrameStatus> optAdFrame = this.sentQueue.stream().filter(o -> o.getFrame().getFrameType() == TcTransferFrame.FrameType.AD).filter(TransferFrameStatus::isToBeRetransmitted).findFirst();
+            Optional<TransferFrameStatus> optAdFrame = this.sentQueue.stream().filter(o -> o.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD).filter(TransferFrameStatus::isToBeRetransmitted).findFirst();
             if(optAdFrame.isPresent()) { // b)
                 optAdFrame.get().setToBeRetransmitted(false);
                 setAdOutReadyFlag(false);
-                lowLevelExecutor.execute(() -> forwardToOutput(optAdFrame.get().getFrame()));
+                executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(optAdFrame.get().getFrame()));
             } else { // c)
                 // If no Type-AD Transfer Frame is marked 'To_Be_Retransmitted', checking if both V(S) < NN(R) + K and
                 // a Type-AD FDU is available on the Wait_Queue. If so, the FDU is removed from the Wait_Queue, an
                 // 'Accept Response to Request to Transfer FDU' is passed to the Higher Layer, and the 'Transmit Type-AD Frame'
                 // action for the FDU is performed.
-                if(waitQueue.get() != null && waitQueue.get().getFrameType() == TcTransferFrame.FrameType.AD && lessThan(waitQueue.get().getVirtualChannelFrameCount(), (expectedAckFrameSequenceNumber + fopSlidingWindow), fopSlidingWindow)) {
-                    TcTransferFrame toTransmit = waitQueue.getAndSet(null);
-                    accept(toTransmit);
+                AbstractCop1TransferFrame waiting = waitQueue.get();
+                if (waiting != null && waiting.getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.AD
+                        && canReleaseAd(waiting)) {
+                    AbstractCop1TransferFrame toTransmit = waitQueue.getAndSet(null);
                     transmitTypeAdFrame(toTransmit);
                 } else { // d)
                     // If no FDU is available on the Wait_Queue, or cannot be sent out, no further processing is performed.
@@ -583,12 +682,19 @@ public class FopEngine {
         }
     }
 
+    private boolean canReleaseAd(AbstractCop1TransferFrame frame) {
+        int sequence = prepareFrame == null ? Math.toIntExact(frame.getVirtualChannelFrameCount())
+                : nextVirtualChannelFrameCounterGetter.get();
+        int windowEnd = (expectedAckFrameSequenceNumber + fopSlidingWindow) & 0xFF;
+        return lessThan(sequence, windowEnd, fopSlidingWindow);
+    }
+
     /**
      * Ref. 5.2.11
      *
      * @param frame the frame to notify as accepted
      */
-    void accept(TcTransferFrame frame) {
+    void accept(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
         observers.forEach(o -> o.transferNotification(this, FopOperationStatus.ACCEPT_RESPONSE, frame));
         synchronized (pendingAcceptRejectFrame) {
@@ -616,11 +722,11 @@ public class FopEngine {
      *
      * @param frame the frame to notify as rejected
      */
-    void reject(TcTransferFrame frame) {
+    void reject(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
         synchronized (pendingAcceptRejectFrame) {
             if(pendingAcceptRejectFrame.get() == frame) {
-                pendingAcceptRejectResult.set(FopOperationStatus.ACCEPT_RESPONSE);
+                pendingAcceptRejectResult.set(FopOperationStatus.REJECT_RESPONSE);
                 pendingAcceptRejectFrame.notifyAll();
             }
         }
@@ -646,8 +752,8 @@ public class FopEngine {
      */
     void reject(FopEvent fopEvent) {
         checkThreadAccess();
-        if(fopEvent.getFrame() != null) {
-            reject(fopEvent.getFrame());
+        if(fopEvent.getTransferFrame() != null) {
+            reject(fopEvent.getTransferFrame());
         } else if(fopEvent.getDirectiveId() != null) {
             reject(fopEvent.getDirectiveTag(), fopEvent.getDirectiveId(), fopEvent.getDirectiveQualifier());
         } else {
@@ -655,7 +761,7 @@ public class FopEngine {
         }
     }
 
-    void confirm(TcTransferFrame frame) {
+    void confirm(AbstractCop1TransferFrame frame) {
         checkThreadAccess();
         observers.forEach(o -> o.transferNotification(this, FopOperationStatus.POSITIVE_CONFIRM, frame));
     }
@@ -667,7 +773,7 @@ public class FopEngine {
 
     void addToWaitQueue(FopEvent fopEvent) {
         checkThreadAccess();
-        this.waitQueue.set(fopEvent.getFrame());
+        this.waitQueue.set(fopEvent.getTransferFrame());
     }
 
     /**
@@ -778,18 +884,37 @@ public class FopEngine {
         }
     }
 
-    void transmitTypeBcFrameUnlock(Object tag) {
+    boolean startBcInit(FopEvent request) {
         checkThreadAccess();
-        TcTransferFrame frame = bcFrameUnlockFactory.get();
-        frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
-        transmitTypeBcFrame(frame);
-    }
+        Object tag = request.getDirectiveTag();
+        FopDirective directive = request.getDirectiveId();
+        int qualifier = request.getDirectiveQualifier();
+        boolean setVr = directive == FopDirective.INIT_AD_WITH_SET_V_R;
+        accept(tag, directive, qualifier);
 
-    void transmitTypeBcFrameSetVr(Object tag, int vr) {
-        checkThreadAccess();
-        TcTransferFrame frame = bcFrameSetVrFactory.apply(vr);
-        frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
-        transmitTypeBcFrame(frame);
+        AbstractCop1TransferFrame frame;
+        AbstractCop1TransferFrame wireFrame;
+        try {
+            frame = setVr ? bcFrameSetVrFactory.apply(qualifier) : bcFrameUnlockFactory.get();
+            frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
+            wireFrame = Objects.requireNonNull(prepareBypassFrame(frame), "BC finalizer returned no frame");
+        } catch (RuntimeException e) {
+            // Complete the accepted directive before changing sequence or queue state.
+            System.getLogger(FopEngine.class.getName()).log(System.Logger.Level.WARNING,
+                    "Cannot prepare COP-1 control frame", e);
+            observers.forEach(o -> o.directiveNotification(this, FopOperationStatus.NEGATIVE_CONFIRM,
+                    tag, directive, qualifier));
+            alert(FopAlertCode.LLIF);
+            return false;
+        }
+
+        registerPendingInitAd(tag, directive, qualifier);
+        initialise();
+        if (setVr) {
+            prepareForSetVr(qualifier);
+        }
+        transmitTypeBcFrame(frame, wireFrame);
+        return true;
     }
 
     void setSuspendState(int suspendState) {
@@ -834,7 +959,7 @@ public class FopEngine {
 
     void releaseBcFrame() {
         checkThreadAccess();
-        Optional<TransferFrameStatus> optBcFrame = this.sentQueue.stream().filter(o -> o.getFrame().getFrameType() == TcTransferFrame.FrameType.BC).findFirst();
+        Optional<TransferFrameStatus> optBcFrame = this.sentQueue.stream().filter(o -> o.getFrame().getCop1FrameType() == AbstractCop1TransferFrame.Cop1FrameType.BC).findFirst();
         optBcFrame.ifPresent(this.sentQueue::remove);
     }
 
@@ -967,7 +1092,7 @@ public class FopEngine {
         applyStateTransition(event);
     }
 
-    private void processBdFrame(TcTransferFrame frame) {
+    private void processBdFrame(AbstractCop1TransferFrame frame) {
         FopEvent event;
         if(bdOutReadyFlag) {
             //
@@ -979,7 +1104,7 @@ public class FopEngine {
         applyStateTransition(event);
     }
 
-    private void processAdFrame(TcTransferFrame frame) {
+    private void processAdFrame(AbstractCop1TransferFrame frame) {
         FopEvent event;
         if(waitQueue.get() == null) {
             // Wait queue empty
@@ -1027,7 +1152,7 @@ public class FopEngine {
                         event = new FopEvent(FopEvent.EventNumber.E34, tag, directive, qualifier, this.suspendState);
                         break;
                     default:
-                        throw new IllegalStateException("Suspend state for TC VC " + virtualChannelId + " not supported: " + this.suspendState);
+                        throw new IllegalStateException("Suspend state for VC " + virtualChannelId + " not supported: " + this.suspendState);
                 }
             break;
             case SET_V_S:
@@ -1052,9 +1177,9 @@ public class FopEngine {
         applyStateTransition(event);
     }
 
-    private void processLowerLayer(TcTransferFrame frame, boolean accepted) {
+    private void processLowerLayer(AbstractCop1TransferFrame frame, boolean accepted) {
         FopEvent event;
-        switch(frame.getFrameType()) {
+        switch(frame.getCop1FrameType()) {
             case AD:
                 event = new FopEvent(accepted ? FopEvent.EventNumber.E41 : FopEvent.EventNumber.E42, frame, this.suspendState);
                 break;
@@ -1065,7 +1190,7 @@ public class FopEngine {
                 event = new FopEvent(accepted ? FopEvent.EventNumber.E45 : FopEvent.EventNumber.E46, frame, this.suspendState);
                 break;
             default:
-                throw new IllegalArgumentException("Frame type " + frame.getFrameType() + " not supported");
+                throw new IllegalArgumentException("Frame type " + frame.getCop1FrameType() + " not supported");
         }
         applyStateTransition(event);
     }
@@ -1093,19 +1218,35 @@ public class FopEngine {
     // FOP members to interact with low level output executed by the lowLevelExecutor (thread confinement)
     // ---------------------------------------------------------------------------------------------------------
 
-    private void forwardToOutput(TcTransferFrame frame) {
+    private void forwardToOutput(AbstractCop1TransferFrame frame) {
         boolean result = false;
-        if(output != null) {
-            result = output.apply(frame);
+        try {
+            if (output != null) {
+                result = output.apply(frame);
+            }
+        } catch (RuntimeException e) {
+            System.getLogger(FopEngine.class.getName()).log(System.Logger.Level.WARNING,
+                    "COP-1 lower-layer output failed on VC " + virtualChannelId, e);
         }
         lowerLayer(frame, result);
     }
 
-    private void lowerLayer(TcTransferFrame frame, boolean accepted) {
-        if(fopExecutor.isTerminated()) {
+    private void lowerLayer(AbstractCop1TransferFrame frame, boolean accepted) {
+        executeBackgroundTask(fopExecutor, () -> processLowerLayer(frame, accepted));
+    }
+
+    private static void executeBackgroundTask(ExecutorService executor, Runnable task) {
+        if (executor.isShutdown()) {
             return;
         }
-        fopExecutor.execute(() -> processLowerLayer(frame, accepted));
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException e) {
+            // Shutdown can begin between checking the executor and submitting the task.
+            if (!executor.isShutdown()) {
+                throw e;
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1121,16 +1262,19 @@ public class FopEngine {
     private void timerExpired(TimerTask expiredTask) {
         synchronized (fopTimer) {
             if(currentTimer == expiredTask) {
-                fopExecutor.execute(this::processTimerExpired);
+                executeBackgroundTask(fopExecutor, this::processTimerExpired);
             }
         }
     }
 
     private static class TransferFrameStatus {
-        private final TcTransferFrame frame;
+        private final AbstractCop1TransferFrame frame;
         private boolean toBeRetransmitted;
 
-        public TransferFrameStatus(TcTransferFrame frame) {
+        private final AbstractCop1TransferFrame request;
+
+        public TransferFrameStatus(AbstractCop1TransferFrame request, AbstractCop1TransferFrame frame) {
+            this.request = request;
             this.frame = frame;
             this.toBeRetransmitted = false;
         }
@@ -1143,7 +1287,7 @@ public class FopEngine {
             return toBeRetransmitted;
         }
 
-        public TcTransferFrame getFrame() {
+        public AbstractCop1TransferFrame getFrame() {
             return frame;
         }
     }

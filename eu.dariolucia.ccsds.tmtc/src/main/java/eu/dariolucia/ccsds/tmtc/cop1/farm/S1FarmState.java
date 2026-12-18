@@ -38,27 +38,27 @@ public class S1FarmState extends AbstractFarmState {
     }
 
     private AbstractFarmState e1(FarmEvent farmEvent) {
-        engine.accept(farmEvent.getFrame());
+        engine.accept(farmEvent.getTransferFrame());
         engine.increaseVr();
         engine.resetRetransmitFlag();
         return this;
     }
 
     private AbstractFarmState e2(FarmEvent farmEvent) {
-        engine.discard(farmEvent.getFrame());
+        engine.discard(farmEvent.getTransferFrame());
         engine.setRetransmitFlag();
         // set wait flag driven by the state
         return new S2FarmState(engine);
     }
 
     private AbstractFarmState e3(FarmEvent farmEvent) {
-        engine.discard(farmEvent.getFrame());
+        engine.discard(farmEvent.getTransferFrame());
         engine.setRetransmitFlag();
         return this;
     }
 
     private AbstractFarmState e5(FarmEvent farmEvent) {
-        engine.discard(farmEvent.getFrame());
+        engine.discard(farmEvent.getTransferFrame());
         return new S3FarmState(engine);
     }
 
@@ -71,7 +71,7 @@ public class S1FarmState extends AbstractFarmState {
     private AbstractFarmState e8(FarmEvent farmEvent) {
         engine.increaseFarmB();
         engine.resetRetransmitFlag();
-        engine.setVr(farmEvent.getFrame().getSetVrValue());
+        engine.setVrFromCommand(farmEvent.getTransferFrame().getSetVrValue());
         return this;
     }
 

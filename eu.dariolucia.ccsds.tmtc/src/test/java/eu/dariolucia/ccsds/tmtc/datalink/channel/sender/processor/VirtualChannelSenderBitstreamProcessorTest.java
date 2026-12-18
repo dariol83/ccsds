@@ -22,7 +22,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.ReedSolomonEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.processor.ChannelEncoderProcessor;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.function.VirtualChannelSenderBitstreamDataFlatMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
@@ -46,7 +46,7 @@ class VirtualChannelSenderBitstreamProcessorTest {
 		// First of all, create the VC sender: capable to process user data blocks and build AOS frames.
 		// I build it here, so that I can get the max user data field size, this is needed to build the bitstream blocks so that the frame is filled
 		// (even if useful data might be less).
-		AosSenderVirtualChannel vc0 = new AosSenderVirtualChannel(151, 0, VirtualChannelAccessMode.BITSTREAM, false, 1115, this::ocfSupplier);
+		AosVirtualChannelSender vc0 = new AosVirtualChannelSender(151, 0, VirtualChannelAccessMode.BITSTREAM, false, 1115, this::ocfSupplier);
 
 		// Prebuild 5508 bitstream blocks of 306 bytes: it should generate 5508 TM frames
 		List<BitstreamData> dataBlocks = new LinkedList<>();

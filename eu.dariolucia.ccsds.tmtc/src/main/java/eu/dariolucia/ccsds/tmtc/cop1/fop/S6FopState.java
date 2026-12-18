@@ -50,7 +50,7 @@ public class S6FopState extends AbstractFopState {
         event2handler.put(FopEvent.EventNumber.E24, this::e24);
         event2handler.put(FopEvent.EventNumber.E25, this::e25);
         event2handler.put(FopEvent.EventNumber.E26, this::reject);
-        event2handler.put(FopEvent.EventNumber.E27, this::e27);
+        event2handler.put(FopEvent.EventNumber.E27, this::e25);
         event2handler.put(FopEvent.EventNumber.E28, this::reject);
         event2handler.put(FopEvent.EventNumber.E29, this::e29);
         event2handler.put(FopEvent.EventNumber.E30, this::reject);
@@ -91,20 +91,7 @@ public class S6FopState extends AbstractFopState {
     }
 
     private AbstractFopState e25(FopEvent fopEvent) {
-        engine.accept(fopEvent.getDirectiveTag(), fopEvent.getDirectiveId(), fopEvent.getDirectiveQualifier());
-        engine.registerPendingInitAd(fopEvent.getDirectiveTag(), fopEvent.getDirectiveId(), fopEvent.getDirectiveQualifier());
-        engine.initialise();
-        engine.transmitTypeBcFrameUnlock(fopEvent.getDirectiveTag());
-        return new S5FopState(engine);
-    }
-
-    private AbstractFopState e27(FopEvent fopEvent) {
-        engine.accept(fopEvent.getDirectiveTag(), fopEvent.getDirectiveId(), fopEvent.getDirectiveQualifier());
-        engine.registerPendingInitAd(fopEvent.getDirectiveTag(), fopEvent.getDirectiveId(), fopEvent.getDirectiveQualifier());
-        engine.initialise();
-        engine.prepareForSetVr(fopEvent.getDirectiveQualifier());
-        engine.transmitTypeBcFrameSetVr(fopEvent.getDirectiveTag(), fopEvent.getDirectiveQualifier());
-        return new S5FopState(engine);
+        return engine.startBcInit(fopEvent) ? new S5FopState(engine) : this;
     }
 
     @Override

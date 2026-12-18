@@ -17,11 +17,13 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 
 import java.util.List;
 
 /**
- * Implementation of this interface is required to collect information from a specific {@link AbstractReceiverVirtualChannel} object.
+ * Receives events from a virtual channel. TM, TC, AOS and USLP publish frames and packets
+ * through the same callbacks. Other callbacks are used when supported by the receiver.
  */
 public interface IVirtualChannelReceiverOutput {
 
@@ -31,7 +33,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param vc The virtual channel that received the frame
      * @param receivedFrame The received frame
      */
-    default void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+    default void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
         // None
     }
 
@@ -43,7 +45,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      */
-    default void spacePacketExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    default void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         // None
     }
 
@@ -54,9 +56,9 @@ public interface IVirtualChannelReceiverOutput {
      * @param firstFrame the frame containing the first part of the packet
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
-     * @param gaps the gaps present in the packet, due to frame gaps
+     * @param gaps the missing ranges in the packet, potentially with unknown length
      */
-    default void spacePacketExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+    default void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
         spacePacketExtracted(vc, firstFrame, packet, qualityIndicator);
     }
@@ -69,7 +71,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
      */
-    default void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+    default void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
         // None
     }
 
@@ -80,9 +82,9 @@ public interface IVirtualChannelReceiverOutput {
      * @param firstFrame the frame containing the first part of the packet
      * @param packet the extracted space packet
      * @param qualityIndicator true if the packet has been fully extracted, false if there were problems (frame gap, packet overlap)
-     * @param gaps the gaps present in the packet, due to frame gaps
+     * @param gaps the missing ranges in the packet, potentially with unknown length
      */
-    default void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
+    default void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
         // for backward compatibility
         encapsulationPacketExtracted(vc, firstFrame, packet, qualityIndicator);
     }
@@ -94,7 +96,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param frame the frame containing the user data
      * @param data the user data
      */
-    default void dataExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame frame, byte[] data) {
+    default void dataExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data) {
         // None
     }
 
@@ -107,7 +109,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param data the user data
      * @param missingBytes the number of bytes missed from the same virtual channel, due to frame gaps
      */
-    default void dataExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame frame, byte[] data, int missingBytes) {
+    default void dataExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int missingBytes) {
         // for backward compatibility
         dataExtracted(vc, frame, data);
     }
@@ -120,7 +122,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param data the bit data
      * @param numBits the number of valid bits in the bit data
      */
-    default void bitstreamExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame frame, byte[] data, int numBits) {
+    default void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int numBits) {
         // None
     }
 
@@ -133,7 +135,7 @@ public interface IVirtualChannelReceiverOutput {
      * @param numBits the number of valid bits in the bit data
      * @param missingBytes the number of bytes missed from the same virtual channel, due to frame gaps
      */
-    default void bitstreamExtracted(AbstractReceiverVirtualChannel vc,AbstractTransferFrame frame, byte[] data, int numBits, int missingBytes) {
+    default void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc,AbstractTransferFrame frame, byte[] data, int numBits, int missingBytes) {
         // for backward compatibility
         bitstreamExtracted(vc, frame, data, numBits);
     }
@@ -142,11 +144,53 @@ public interface IVirtualChannelReceiverOutput {
      * This method signals the identification of a frame gap.
      *
      * @param vc the virtual channel that identified the gap
-     * @param expectedVc the expected VC counter
-     * @param receivedVc the received VC counter
-     * @param missingFrames the computed number of missing frames
+     * @param expectedVc the expected VC counter, or -1 if unknown
+     * @param receivedVc the received VC counter, or -1 if absent
+     * @param missingFrames the computed number of missing frames, or -1 if unknown
      */
-    default void gapDetected(AbstractReceiverVirtualChannel vc,int expectedVc, int receivedVc, int missingFrames) {
+    default void gapDetected(AbstractVirtualChannelReceiver<?> vc,int expectedVc, int receivedVc, int missingFrames) {
         // None
     }
+
+    /**
+     * Signals a continuity gap in a channel with wide counters, or a packet
+     * reconstruction interruption for which the missing frame count is unknown.
+     * By default this forwards to the integer callback, using -1 for any value
+     * that cannot be represented there.
+     *
+     * @param vc the virtual channel that identified the gap
+     * @param expectedVc the expected VC counter, or -1 if unknown
+     * @param receivedVc the received VC counter, or -1 if absent
+     * @param missingFrames the number of missing frames, or -1 if unknown
+     */
+    default void gapDetected(AbstractVirtualChannelReceiver<?> vc, long expectedVc, long receivedVc, long missingFrames) {
+        gapDetected(vc, narrowGapValue(expectedVc), narrowGapValue(receivedVc), narrowGapValue(missingFrames));
+    }
+
+    /**
+     * Delivers one complete USLP VC or MAP Access SDU.
+     *
+     * @param vc the receiver that extracted the SDU
+     * @param firstFrame the frame with the first SDU octet, including the MAP ID and QoS
+     * @param sdu the extracted SDU without fill
+     */
+    default void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame firstFrame, byte[] sdu) {
+        // None
+    }
+
+    /**
+     * Delivers one USLP MAP Octet Stream chunk. Loss is reported separately through the gap callback.
+     *
+     * @param vc the receiver that extracted the octets
+     * @param frame the frame carrying the octets, including the MAP ID and QoS
+     * @param octets the octets in transmission order
+     */
+    default void octetStreamDataExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame frame, byte[] octets) {
+        // None
+    }
+
+    private static int narrowGapValue(long value) {
+        return value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE ? (int) value : -1;
+    }
+
 }

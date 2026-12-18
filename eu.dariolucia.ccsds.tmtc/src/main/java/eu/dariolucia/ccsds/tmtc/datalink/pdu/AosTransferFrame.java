@@ -27,7 +27,7 @@ import java.util.Arrays;
  * This class is used to decode and manipulate an AOS transfer frame, compliant to CCSDS 732.0-B-3. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class AosTransferFrame extends AbstractTransferFrame {
+public class AosTransferFrame extends AbstractTransferFrame implements TransferFrameLayout<AosTransferFrame> {
 
     public static final int AOS_PRIMARY_HEADER_LENGTH = 6;
     public static final int AOS_PRIMARY_HEADER_FHEC_LENGTH = 2;
@@ -47,34 +47,13 @@ public class AosTransferFrame extends AbstractTransferFrame {
     );
 
     /**
-     * Decoding function for AOS frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     * Security protocol information is considered missing.
+     * Decodes AOS frames from the channel decoder.
      *
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @return the AOS frame decoding function
+     * @param configuration managed frame layout
+     * @return the decoding function
      */
-    public static IDecodingFunction<AosTransferFrame> decodingFunction(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent) {
-        return decodingFunction(frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, 0, 0);
-    }
-
-    /**
-     * Decoding function for AOS frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     *
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     * @return the AOS frame decoding function
-     */
-    public static IDecodingFunction<AosTransferFrame> decodingFunction(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        return input -> new AosTransferFrame(input, frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, securityHeaderLength, securityTrailerLength);
+    public static IDecodingFunction<AosTransferFrame> decodingFunction(AosFrameConfiguration configuration) {
+        return input -> new AosTransferFrame(input, configuration);
     }
 
     /**
@@ -99,6 +78,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
         IDLE
     }
 
+    private final AosFrameConfiguration configuration;
     private final UserDataType userDataType;
 
     private final boolean frameHeaderErrorControlPresent; // if present, 2 octets
@@ -126,42 +106,20 @@ public class AosTransferFrame extends AbstractTransferFrame {
     private final int securityTrailerLength;
 
     /**
-     * Constructor of a AOS transfer frame, assuming no security protocol used.
+     * Decodes one complete transfer frame.
      *
-     * @param frame the frame data
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
+     * @param frame complete frame bytes
+     * @param configuration managed frame layout
      */
-    public AosTransferFrame(byte[] frame, boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent) {
-        this(frame, frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, 0, 0);
-    }
-
-    /**
-     * Constructor of a AOS transfer frame.
-     *
-     * @param frame the frame data
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     */
-    public AosTransferFrame(byte[] frame, boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        super(frame, fecfPresent);
-
-        // Frame header error control field is only assumed as an additional 2 bytes: no R-S error correction on the protected header fields is performed, only error control
-        this.ocfPresent = ocfPresent;
-        this.frameHeaderErrorControlPresent = frameHeaderErrorControlPresent;
-        this.transferFrameInsertZoneLength = transferFrameInsertZoneLength;
-        this.userDataType = userDataType;
-
-        this.securityHeaderLength = securityHeaderLength;
-        this.securityTrailerLength = securityTrailerLength;
+    public AosTransferFrame(byte[] frame, AosFrameConfiguration configuration) {
+        super(frame, configuration.isFecfPresent());
+        this.configuration = configuration;
+        this.ocfPresent = configuration.isOcfPresent();
+        this.frameHeaderErrorControlPresent = configuration.isFrameHeaderErrorControlPresent();
+        this.transferFrameInsertZoneLength = configuration.getInsertZoneLength();
+        this.userDataType = configuration.getUserDataType();
+        this.securityHeaderLength = configuration.getSecurityHeaderLength();
+        this.securityTrailerLength = configuration.getSecurityTrailerLength();
 
         ByteBuffer in = ByteBuffer.wrap(frame);
         short twoOctets = in.getShort();
@@ -174,7 +132,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
         }
 
         transferFrameVersionNumber = tfvn;
-        spacecraftId = (short) ((twoOctets & (short) 0x3FC0) >> 6);
+        spacecraftId = (twoOctets & (short) 0x3FC0) >> 6;
         virtualChannelId = (short) (twoOctets & (short) 0x003F);
 
         if(virtualChannelId == 63) {
@@ -195,48 +153,37 @@ public class AosTransferFrame extends AbstractTransferFrame {
             throw new IllegalArgumentException("Virtual Channel Frame Count Cycle: expected 0, actual " + virtualChannelFrameCountCycle);
         }
 
-        dataFieldStart = (short) (AOS_PRIMARY_HEADER_LENGTH + (frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_FHEC_LENGTH : 0) + transferFrameInsertZoneLength);
+        dataFieldStart = AOS_PRIMARY_HEADER_LENGTH + (frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_FHEC_LENGTH : 0) + transferFrameInsertZoneLength;
         // Use of security (if present)
         dataFieldStart += securityHeaderLength;
 
         // Compute the length of the data field
         dataFieldLength = frame.length - dataFieldStart - securityTrailerLength - (ocfPresent ? 4 : 0) - (fecfPresent ? 2 : 0);
 
-        if(frameHeaderErrorControlPresent) {
-            in.getShort();
-        }
-
-        if(transferFrameInsertZoneLength > 0) {
-            in.get(new byte[transferFrameInsertZoneLength]);
-        }
-
-        // Depending on the userDataType
-        switch(userDataType) {
-            case M_PDU:
-                twoOctets = in.getShort();
-                firstHeaderPointer = (short) (twoOctets & (short) 0x07FF);
-                packetZoneStart = (short) (dataFieldStart + 2);
+        // Locate both zones from the layout. Their pointers are only meaningful
+        // once the corresponding data field is readable.
+        if (userDataType == UserDataType.M_PDU) {
+            packetZoneStart = (short) (dataFieldStart + 2);
+            if (configuration.isDataFieldReadable()) {
+                firstHeaderPointer = (short) (in.getShort(dataFieldStart) & 0x07FF);
                 noStartPacket = firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_NO_PACKET;
-                idleFrame = firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_IDLE;
-                break;
-            case B_PDU:
-                twoOctets = in.getShort();
-                bitstreamDataPointer = (short) (twoOctets & (short) 0x3FFF);
-                bitstreamDataZoneStart = (short) (dataFieldStart + 2);
+                idleFrame |= firstHeaderPointer == AOS_M_PDU_FIRST_HEADER_POINTER_IDLE;
+            }
+        } else if (userDataType == UserDataType.B_PDU) {
+            bitstreamDataZoneStart = (short) (dataFieldStart + 2);
+            if (configuration.isDataFieldReadable()) {
+                bitstreamDataPointer = (short) (in.getShort(dataFieldStart) & 0x3FFF);
                 bitstreamAllValid = bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_ALL_DATA;
-                idleFrame = bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE;
-                break;
-            default:
-                // Do nothing
-                break;
+                idleFrame |= bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE;
+            }
         }
 
         // OCF
         if(ocfPresent) {
             if(fecfPresent) {
-                ocfStart = (short) (frame.length - 6);
+                ocfStart = frame.length - 6;
             } else {
-                ocfStart = (short) (frame.length - 4);
+                ocfStart = frame.length - 4;
             }
         } else {
             ocfStart = -1;
@@ -317,6 +264,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
      *
      * @return the length of the Transfer Frame Insert Zone field
      */
+    @Override
     public int getInsertZoneLength() {
         return transferFrameInsertZoneLength;
     }
@@ -392,8 +340,10 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * This method returns the first header pointer value, in case of M_PDU type.
      *
      * @return the first header pointer value
+     * @throws IllegalStateException if the data field is opaque
      */
     public short getFirstHeaderPointer() {
+        requireReadableDataField();
         return firstHeaderPointer;
     }
 
@@ -401,8 +351,10 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * This method returns whether the frame contains no start of a packet.
      *
      * @return true if the frame contains no start of a packet
+     * @throws IllegalStateException if the data field is opaque
      */
     public boolean isNoStartPacket() {
+        requireReadableDataField();
         return noStartPacket;
     }
 
@@ -410,8 +362,10 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * This method returns the value of the bitstream pointer, in case of B_PDU type.
      *
      * @return the bitstream data pointer
+     * @throws IllegalStateException if the data field is opaque
      */
     public short getBitstreamDataPointer() {
+        requireReadableDataField();
         return bitstreamDataPointer;
     }
 
@@ -432,22 +386,51 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * @return the length of the bitstream zone
      */
     public short getBitstreamDataZoneLength() {
-        return (short) ((frame.length - (fecfPresent ? 2 : 0) - (ocfPresent ? 4 : 0)) - securityTrailerLength - getBitstreamDataPointer());
+        return (short) bitstreamZoneLength();
+    }
+
+    private int bitstreamZoneLength() {
+        return dataFieldLength - Short.BYTES;
     }
 
     public boolean isBitstreamAllValid() {
+        requireReadableDataField();
         return bitstreamAllValid;
+    }
+
+    /**
+     * @return the number of valid B_PDU payload bits, or zero for an idle pointer
+     * @throws IllegalStateException if the frame has no readable B_PDU
+     * @throws IllegalArgumentException if the pointer exceeds the data zone
+     */
+    public int getValidBitstreamBits() {
+        requireReadableDataField();
+        if (userDataType != UserDataType.B_PDU) {
+            throw new IllegalStateException("Frame does not contain a B_PDU");
+        }
+        int availableBits = bitstreamZoneLength() * Byte.SIZE;
+        if (bitstreamDataPointer == AOS_B_PDU_FIRST_HEADER_POINTER_IDLE) {
+            return 0;
+        }
+        if (bitstreamAllValid) {
+            return availableBits;
+        }
+        if (bitstreamDataPointer > availableBits) {
+            throw new IllegalArgumentException("AOS bitstream pointer exceeds the data zone");
+        }
+        return bitstreamDataPointer;
     }
 
     /**
      * This method returns a copy of the complete bitstream data zone.
      *
      * @return a copy of the bitstream data zone
-     * @throws IllegalStateException if the frame has no B_PDU type
+     * @throws IllegalStateException if the frame has no B_PDU type or the data field is opaque
      */
     public byte[] getBitstreamDataZoneCopy() {
+        requireReadableDataField();
         if(userDataType == UserDataType.B_PDU) {
-            return Arrays.copyOfRange(frame, bitstreamDataZoneStart, bitstreamDataZoneStart + getBitstreamDataZoneLength());
+            return Arrays.copyOfRange(frame, bitstreamDataZoneStart, bitstreamDataZoneStart + bitstreamZoneLength());
         } else {
             throw new IllegalStateException("Cannot return copy of Bitstream Data Zone, Bitstream Data Zone not present, userDataType invalid");
         }
@@ -457,9 +440,10 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * This method returns a copy of the complete packet zone.
      *
      * @return a copy of the packet zone
-     * @throws IllegalStateException if the frame has no M_PDU type
+     * @throws IllegalStateException if the frame has no M_PDU type or the data field is opaque
      */
     public byte[] getPacketZoneCopy() {
+        requireReadableDataField();
         if(userDataType == UserDataType.M_PDU) {
             return Arrays.copyOfRange(frame, packetZoneStart, packetZoneStart + getPacketZoneLength());
         } else {
@@ -473,6 +457,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
      * @return a copy of the insert zone
      * @throws IllegalStateException if the frame has no insert zone
      */
+    @Override
     public byte[] getInsertZoneCopy() {
         if(transferFrameInsertZoneLength > 0) {
             int startIdx = frameHeaderErrorControlPresent ? AOS_PRIMARY_HEADER_LENGTH + AOS_PRIMARY_HEADER_FHEC_LENGTH : AOS_PRIMARY_HEADER_LENGTH;
@@ -554,5 +539,45 @@ public class AosTransferFrame extends AbstractTransferFrame {
                 ", virtualChannelFrameCount=" + virtualChannelFrameCount +
                 ", valid=" + valid +
                 '}';
+    }
+
+    /** @return whether embedded data-field headers are available for interpretation */
+    public boolean isDataFieldDecoded() {
+        return configuration.isDataFieldReadable();
+    }
+
+    private void requireReadableDataField() {
+        if (!isDataFieldDecoded()) {
+            throw new IllegalStateException("The AOS data field is opaque until decoded");
+        }
+    }
+
+    /**
+     * Reinterprets this image using the selected data-field visibility.
+     *
+     * @param readable whether embedded data-field headers may be interpreted
+     * @return a frame with the same bytes and annotations
+     */
+    public AosTransferFrame withDataFieldReadable(boolean readable) {
+        return readable == isDataFieldDecoded() ? this : rebuild(frame, configuration.withDataFieldReadable(readable));
+    }
+
+    @Override
+    public AosTransferFrame withWireImage(byte[] wire) {
+        return rebuild(wire, configuration);
+    }
+
+    @Override
+    public AosTransferFrame withDecodedWireImage(byte[] wire, int plaintextLength) {
+        if (plaintextLength != getDataFieldLength()) {
+            throw new IllegalArgumentException("Plaintext length disagrees with the managed frame layout");
+        }
+        return rebuild(wire, configuration.withDataFieldReadable(true));
+    }
+
+    private AosTransferFrame rebuild(byte[] wire, AosFrameConfiguration layout) {
+        AosTransferFrame result = new AosTransferFrame(wire, layout);
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
     }
 }

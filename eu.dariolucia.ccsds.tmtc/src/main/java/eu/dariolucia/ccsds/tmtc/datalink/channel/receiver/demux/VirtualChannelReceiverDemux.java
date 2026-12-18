@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 
 import java.util.Arrays;
@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  */
 public class VirtualChannelReceiverDemux implements Consumer<AbstractTransferFrame> {
 
-    private final Map<Integer, AbstractReceiverVirtualChannel> vcid2receiver = new HashMap<>();
+    private final Map<Integer, AbstractVirtualChannelReceiver> vcid2receiver = new HashMap<>();
 
     private final Consumer<AbstractTransferFrame> missingVcHandler;
 
@@ -43,7 +43,7 @@ public class VirtualChannelReceiverDemux implements Consumer<AbstractTransferFra
      *
      * @param receivers the initial set of virtual channels
      */
-    public VirtualChannelReceiverDemux(AbstractReceiverVirtualChannel... receivers) {
+    public VirtualChannelReceiverDemux(AbstractVirtualChannelReceiver... receivers) {
         this(null, receivers);
     }
 
@@ -54,7 +54,7 @@ public class VirtualChannelReceiverDemux implements Consumer<AbstractTransferFra
      * @param missingVcHandler the handler for not registered VCs
      * @param receivers the initial set of virtual channels
      */
-    public VirtualChannelReceiverDemux(Consumer<AbstractTransferFrame> missingVcHandler, AbstractReceiverVirtualChannel... receivers) {
+    public VirtualChannelReceiverDemux(Consumer<AbstractTransferFrame> missingVcHandler, AbstractVirtualChannelReceiver... receivers) {
         this.missingVcHandler = missingVcHandler;
         // Register all of them
         Arrays.stream(receivers).forEach(this::register);
@@ -66,7 +66,7 @@ public class VirtualChannelReceiverDemux implements Consumer<AbstractTransferFra
      * @param channel the virtual channel to register
      * @throws IllegalArgumentException if a virtual channel ID is already registered
      */
-    public void register(AbstractReceiverVirtualChannel channel) {
+    public void register(AbstractVirtualChannelReceiver channel) {
         if(this.vcid2receiver.containsKey(channel.getVirtualChannelId())) {
             throw new IllegalArgumentException("Virtual channel receiver for VCID " + channel.getVirtualChannelId() + " already registered");
         }
@@ -93,7 +93,7 @@ public class VirtualChannelReceiverDemux implements Consumer<AbstractTransferFra
      */
     public void processFrame(AbstractTransferFrame frame) {
         int vcId = frame.getVirtualChannelId();
-        AbstractReceiverVirtualChannel rcv = this.vcid2receiver.get(vcId);
+        AbstractVirtualChannelReceiver rcv = this.vcid2receiver.get(vcId);
         if(rcv != null) {
             rcv.processFrame(frame);
         } else if(this.missingVcHandler != null) {

@@ -26,8 +26,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
 
 /**
  * This class represents an abstraction of a virtual channel using for receiving purposes. Typical use cases for this class
@@ -43,11 +41,7 @@ import java.util.function.Consumer;
  *
  * @param <T> the type of transfer frame
  */
-public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferFrame> implements Consumer<T> {
-
-    private final List<IVirtualChannelReceiverOutput> listeners = new CopyOnWriteArrayList<>();
-
-    private final int virtualChannelId;
+public abstract class AbstractTmTcAosVirtualChannelReceiver<T extends AbstractTransferFrame> extends AbstractVirtualChannelReceiver<T> {
 
     private final VirtualChannelAccessMode mode;
 
@@ -69,8 +63,8 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
     // list of PacketGap objects: start of gap, length of gap
     private final List<PacketGap> currentGaps = new ArrayList<>(80);
 
-    protected AbstractReceiverVirtualChannel(int virtualChannelId, VirtualChannelAccessMode mode, boolean exceptionIfVcViolated) {
-        this.virtualChannelId = virtualChannelId;
+    protected AbstractTmTcAosVirtualChannelReceiver(int virtualChannelId, VirtualChannelAccessMode mode, boolean exceptionIfVcViolated) {
+        super(virtualChannelId);
         this.mode = mode;
         this.exceptionIfVcViolated = exceptionIfVcViolated;
     }
@@ -81,51 +75,23 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
         return this.mode;
     }
 
-    public final int getVirtualChannelId() {
-        return virtualChannelId;
-    }
-
     public int getCurrentVcSequenceCounter() {
         return currentVcSequenceCounter;
     }
 
-    public final void register(IVirtualChannelReceiverOutput listener) {
-        this.listeners.add(listener);
-    }
-
-    public final void deregister(IVirtualChannelReceiverOutput listener) {
-        this.listeners.remove(listener);
-    }
-
-    protected final void notifyTransferFrameReceived(T frame) {
-        this.listeners.forEach(o -> o.transferFrameReceived(this, frame));
-    }
-
     protected final void notifyBitstreamExtracted(T frame, byte[] data, int numBits, int missingBytes) {
-        this.listeners.forEach(o -> o.bitstreamExtracted(this, frame, data, numBits, missingBytes));
+        notifyListeners(o -> o.bitstreamExtracted(this, frame, data, numBits, missingBytes));
     }
 
     protected final void notifyDataExtracted(T frame, byte[] data, int missingBytes) {
-        this.listeners.forEach(o -> o.dataExtracted(this, frame, data, missingBytes));
-    }
-
-    protected final void notifySpacePacketExtracted(T frame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
-        this.listeners.forEach(o -> o.spacePacketExtracted(this, frame, packet, qualityIndicator, gaps));
-    }
-
-    protected final void notifyEncapsulationPacketExtracted(T frame, byte[] packet, boolean qualityIndicator, List<PacketGap> gaps) {
-        this.listeners.forEach(o -> o.encapsulationPacketExtracted(this, frame, packet, qualityIndicator, gaps));
+        notifyListeners(o -> o.dataExtracted(this, frame, data, missingBytes));
     }
 
     protected final void notifyGapDetected(int expectedVcCount, int receivedVcCount, int missingFrames) {
-        this.listeners.forEach(o -> o.gapDetected(this, expectedVcCount, receivedVcCount, missingFrames));
+        notifyListeners(o -> o.gapDetected(this, (long) expectedVcCount, receivedVcCount, missingFrames));
     }
 
     @Override
-    public void accept(T frame) {
-        processFrame(frame);
-    }
-
     public void processFrame(T frame) {
         if (frame.getVirtualChannelId() != getVirtualChannelId()) {
             if (this.exceptionIfVcViolated) {
@@ -145,7 +111,7 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
         int missingBytes = 0;
         if (isGapDetectionApplicable(frame) && this.currentVcSequenceCounter > -1) {
             int expectedNext = (this.currentVcSequenceCounter + 1) % getVcFrameCounterModulo();
-            int current = frame.getVirtualChannelFrameCount();
+            int current = Math.toIntExact(frame.getVirtualChannelFrameCount());
             if (current != expectedNext) {
                 // Gap found
                 gapDetected = true;
@@ -155,7 +121,7 @@ public abstract class AbstractReceiverVirtualChannel<T extends AbstractTransferF
                 notifyGapDetected(expectedNext, current, missingFrames);
             }
         }
-        this.currentVcSequenceCounter = frame.getVirtualChannelFrameCount();
+        this.currentVcSequenceCounter = Math.toIntExact(frame.getVirtualChannelFrameCount());
 
         // Get the available data for packets, if not derived yet
         if(detectedFrameDataLength == -1) {

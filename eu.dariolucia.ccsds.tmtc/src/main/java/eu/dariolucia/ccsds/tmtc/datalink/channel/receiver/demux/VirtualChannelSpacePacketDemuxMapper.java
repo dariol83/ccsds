@@ -16,7 +16,7 @@
 
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux;
 
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function.VirtualChannelReceiverSpacePacketMapper;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -36,7 +36,7 @@ import java.util.function.Function;
  */
 public class VirtualChannelSpacePacketDemuxMapper<T extends AbstractTransferFrame> implements Function<T, List<SpacePacket>> {
 
-    private final Map<Integer, VirtualChannelReceiverSpacePacketMapper> vcid2mapper = new HashMap<>();
+    private final Map<Integer, VirtualChannelReceiverSpacePacketMapper<T>> vcid2mapper = new HashMap<>();
 
     /**
      * Create an instance of {@link VirtualChannelSpacePacketDemuxMapper}.
@@ -51,7 +51,7 @@ public class VirtualChannelSpacePacketDemuxMapper<T extends AbstractTransferFram
      * @param channel the virtual channel to register
      * @throws IllegalArgumentException if the virtual channel ID was already registered
      */
-    public void register(AbstractReceiverVirtualChannel<T> channel) {
+    public void register(AbstractVirtualChannelReceiver<T> channel) {
         if(this.vcid2mapper.containsKey(channel.getVirtualChannelId())) {
             throw new IllegalArgumentException("Virtual channel receiver for VCID " + channel.getVirtualChannelId() + " already registered");
         }
@@ -78,10 +78,10 @@ public class VirtualChannelSpacePacketDemuxMapper<T extends AbstractTransferFram
      */
     public List<SpacePacket> processFrame(T frame) {
         int vcId = frame.getVirtualChannelId();
-        VirtualChannelReceiverSpacePacketMapper packetMapper = this.vcid2mapper.get(vcId);
+        VirtualChannelReceiverSpacePacketMapper<T> packetMapper = this.vcid2mapper.get(vcId);
 
         if(packetMapper != null) {
-            return (List<SpacePacket>) packetMapper.apply(frame);
+            return packetMapper.apply(frame);
         } else {
             return Collections.emptyList();
         }

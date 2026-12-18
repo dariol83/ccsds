@@ -17,18 +17,16 @@
 package eu.dariolucia.ccsds.tmtc.datalink.pdu;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
-import eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.IDecodingFunction;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
-import java.util.function.IntFunction;
 
 /**
  * This class is used to decode and manipulate a TC transfer frame, compliant to CCSDS 232.0-B-3. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class TcTransferFrame extends AbstractTransferFrame {
+public class TcTransferFrame extends AbstractCop1TransferFrame implements TransferFrameLayout<TcTransferFrame> {
 
     /**
      * Length of the TC Frame header
@@ -40,40 +38,16 @@ public class TcTransferFrame extends AbstractTransferFrame {
     public static final int MAX_TC_FRAME_LENGTH = 1024;
 
     /**
-     * This method returns a decoding function (to be used in a {@link ChannelDecoder} chain,
-     * which converts bytes arrays into TC frames. The function can deal with virtual fill bytes as decoded from a
-     * CLTU, i.e. virtual fill bytes are removed before calling the {@link TcTransferFrame} constructor.
-     * Segmentation depends on VC, so hardcoding it here is wrong: use a Function TC VC ID to boolean
+     * Decodes TC frames from the channel decoder and removes virtual fill.
      *
-     * @param segmented function that returns true if the TC frame contains TC segments
-     * @param fecfPresent true if the FECF is present
+     * @param configuration managed frame layout
      * @return the decoding function
      */
-    public static IDecodingFunction<TcTransferFrame> decodingFunction(IntFunction<Boolean> segmented, boolean fecfPresent) {
-        return decodingFunction(segmented, fecfPresent, 0, 0);
-    }
-
-    /**
-     * This method returns a decoding function (to be used in a {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} chain,
-     * which converts bytes arrays into TC frames and takes into account the security information. The function can deal
-     * with virtual fill bytes as decoded from a CLTU, i.e. virtual fill bytes are removed before calling the
-     * {@link TcTransferFrame} constructor.
-     * Segmentation depends on VC, so hardcoding it here is wrong: use a Function TC VC ID to boolean
-     *
-     * @param segmented function that returns true if the TC frame contains TC segments
-     * @param fecfPresent true if the FECF is present
-     * @param secHeaderLength length of the security header
-     * @param secTrailerLength length of the security trailer
-     * @return the decoding function
-     */
-    public static IDecodingFunction<TcTransferFrame> decodingFunction(IntFunction<Boolean> segmented, boolean fecfPresent, int secHeaderLength, int secTrailerLength) {
+    public static IDecodingFunction<TcTransferFrame> decodingFunction(TcFrameConfiguration configuration) {
         return input -> {
             int length = readTcFrameLength(input);
-            if(length == input.length) {
-                return new TcTransferFrame(input, segmented, fecfPresent, secHeaderLength, secTrailerLength);
-            } else {
-                return new TcTransferFrame(Arrays.copyOfRange(input, 0, length), segmented, fecfPresent, secHeaderLength, secTrailerLength);
-            }
+            byte[] frame = length == input.length ? input : Arrays.copyOfRange(input, 0, length);
+            return new TcTransferFrame(frame, configuration);
         };
     }
 
@@ -169,24 +143,13 @@ public class TcTransferFrame extends AbstractTransferFrame {
     private final int securityTrailerLength;
 
     /**
-     * Constructor of a TC frame. The decoding and initialisation of the different properties of this object happens in
-     * the constructor. The decoding enforces the following two conditions:
-     * <ul>
-     *     <li>The Transfer Frame Version Number is set to 0</li>
-     *     <li>The length of the provided byte array is equal to the length extracted by the TC frame header</li>
-     * </ul>
-     * If any virtual fill is present (e.g. due to CLTU encoding), it must be extracted before the constructor is called.
-     * The static function readTcFrameLength(byte[]) can be used for this purpose.
+     * Decodes one complete transfer frame. Use the decoding function for a CLTU data unit with virtual fill.
      *
-     * @param frame the byte array representing a TC frame.
-     * @param segmented function that returns true if TC segmentation is used, it depends on the VC ID (CCSDS 232.0-B-3, 4.1.3.2.2.1.2)
-     * @param fecfPresent true if FECF is present
-     * @param securityHeaderLength length of the security header, 0 to disable
-     * @param securityTrailerLength length of the security trailer, 0 to disable
-     * @throws IllegalArgumentException if wrong TFVN or length is detected
+     * @param frame complete frame bytes
+     * @param configuration managed frame layout
      */
-    public TcTransferFrame(byte[] frame, IntFunction<Boolean> segmented, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        super(frame, fecfPresent);
+    public TcTransferFrame(byte[] frame, TcFrameConfiguration configuration) {
+        super(frame, configuration.isFecfPresent());
 
         ByteBuffer in = ByteBuffer.wrap(frame);
         // First 2 octets
@@ -201,15 +164,15 @@ public class TcTransferFrame extends AbstractTransferFrame {
         transferFrameVersionNumber = tfvn;
         bypassFlag = (twoOctets & (short) 0x2000) != 0;
         controlCommandFlag = (twoOctets & (short) 0x1000) != 0;
-        spacecraftId = (short) (twoOctets & (short) 0x03FF);
+        spacecraftId = twoOctets & (short) 0x03FF;
 
         // Next 2 octets
         twoOctets = in.getShort();
 
-        virtualChannelId = (short) ((twoOctets & (short) 0xFC00) >> 10);
+        virtualChannelId = (short) ((twoOctets & 0xFC00) >>> 10);
 
         // At this stage, you know if the TC frame has segmentation active (only if not BC)
-        this.segmented = getFrameType() != FrameType.BC && segmented.apply(virtualChannelId);
+        this.segmented = getFrameType() != FrameType.BC && configuration.isSegmented(virtualChannelId);
 
         // 4.1.2.7.2
         frameLength = (short) ((twoOctets & (short) 0x03FF) + 1);
@@ -220,21 +183,23 @@ public class TcTransferFrame extends AbstractTransferFrame {
         }
 
         // Last octet
-        virtualChannelFrameCount = (short) Byte.toUnsignedInt(in.get());
+        virtualChannelFrameCount = Byte.toUnsignedInt(in.get());
 
+        int securityHeaderLength = configuration.getSecurityHeaderLength();
+        int securityTrailerLength = configuration.getSecurityTrailerLength();
         // If security is present, then the Transfer Frame Data Field is located as specified by CCSDS 232.0-B-3, 6.3.1.
         if(getFrameType() == FrameType.BC) {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH);
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH;
             dataFieldLength = frameLength - dataFieldStart - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = 0;
             this.securityTrailerLength = 0;
         } else if(securityHeaderLength > 0) {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0) + securityHeaderLength);
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0) + securityHeaderLength;
             dataFieldLength = frameLength - dataFieldStart - securityTrailerLength - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = securityHeaderLength;
             this.securityTrailerLength = securityTrailerLength;
         } else {
-            dataFieldStart = (short) (TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0));
+            dataFieldStart = TC_PRIMARY_HEADER_LENGTH + (this.segmented ? 1 : 0);
             dataFieldLength = frameLength - dataFieldStart - (fecfPresent ? 2 : 0);
             this.securityHeaderLength = 0;
             this.securityTrailerLength = 0;
@@ -242,17 +207,9 @@ public class TcTransferFrame extends AbstractTransferFrame {
 
         // 4.1.3.3
         if(getFrameType() == FrameType.BC) {
-            if(dataFieldLength == 1) {
-                controlCommandType = frame[dataFieldStart] == 0x00 ? ControlCommandType.UNLOCK : ControlCommandType.RESERVED;
-            } else if (dataFieldLength == 3) {
-                if(frame[dataFieldStart] == (byte) 0x82 && frame[dataFieldStart + 1] == 0x00) {
-                    controlCommandType = ControlCommandType.SET_VR;
-                    setVrValue = (short) Byte.toUnsignedInt(frame[dataFieldStart + 2]);
-                } else {
-                    controlCommandType = ControlCommandType.RESERVED;
-                }
-            } else {
-                controlCommandType = ControlCommandType.RESERVED;
+            controlCommandType = ControlCommandType.valueOf(decodeCop1Command(frame, dataFieldStart, dataFieldLength).name());
+            if (controlCommandType == ControlCommandType.SET_VR) {
+                setVrValue = (short) Byte.toUnsignedInt(frame[dataFieldStart + 2]);
             }
         }
 
@@ -271,19 +228,6 @@ public class TcTransferFrame extends AbstractTransferFrame {
             // With no FECF it is assumed that the frame is valid
             valid = true;
         }
-    }
-
-    /**
-     * Constructor of a TC frame, assuming no security fields. Shortcut for
-     * <code>TcTransferFrame(frame, segmented, fecfPresent, 0, 0);</code>
-     *
-     * @param frame the byte array representing a TC frame.
-     * @param segmented true if TC segmentation is used
-     * @param fecfPresent true if FECF is present
-     * @throws IllegalArgumentException if wrong TFVN or length is detected
-     */
-    public TcTransferFrame(byte[] frame, IntFunction<Boolean> segmented, boolean fecfPresent) {
-        this(frame, segmented, fecfPresent, 0, 0);
     }
 
     private boolean checkValidity() {
@@ -351,8 +295,19 @@ public class TcTransferFrame extends AbstractTransferFrame {
      *
      * @return the SetV(R) value
      */
+    @Override
     public short getSetVrValue() {
         return setVrValue;
+    }
+
+    @Override
+    public Cop1FrameType getCop1FrameType() {
+        return Cop1FrameType.valueOf(getFrameType().name());
+    }
+
+    @Override
+    public Cop1ControlCommand getCop1ControlCommand() {
+        return controlCommandType == null ? Cop1ControlCommand.RESERVED : Cop1ControlCommand.valueOf(controlCommandType.name());
     }
 
     /**
@@ -451,4 +406,12 @@ public class TcTransferFrame extends AbstractTransferFrame {
                 ", valid=" + valid +
                 '}';
     }
+
+    @Override
+    public TcTransferFrame withWireImage(byte[] wire) {
+        TcTransferFrame result = new TcTransferFrame(wire, new TcFrameConfiguration(vc -> segmented, fecfPresent, securityHeaderLength, securityTrailerLength));
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
 }

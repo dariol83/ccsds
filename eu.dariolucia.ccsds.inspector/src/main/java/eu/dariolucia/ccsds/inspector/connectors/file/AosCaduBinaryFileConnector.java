@@ -18,6 +18,7 @@ package eu.dariolucia.ccsds.inspector.connectors.file;
 
 import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -50,7 +51,8 @@ public class AosCaduBinaryFileConnector extends AbstractBinaryFileConnector {
 
 	@Override
 	protected AnnotatedObject getData(byte[] cadu) {
-		return new AosTransferFrame(Arrays.copyOfRange(cadu, asmLength, cadu.length - rsLength), fhcfPresent, insertZoneLength, userDataType, ocfPresent, fecfPresent);
+		return new AosTransferFrame(Arrays.copyOfRange(cadu, asmLength, cadu.length - rsLength),
+		        new AosFrameConfiguration(fhcfPresent, insertZoneLength, userDataType, ocfPresent, fecfPresent));
 	}
 
 	@Override

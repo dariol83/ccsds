@@ -23,8 +23,9 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.processor.ChannelDecoderProcessor;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function.VirtualChannelReceiverSpacePacketMapper;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.processor.ConsumerWrapper;
@@ -50,7 +51,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
 
         // Build the frame decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -60,7 +61,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         rawFramePublisher.subscribe(frameDecoderProcessor);
 
         // Create a virtual channel for VC0, ignore other VCs (no exception on VC violation)
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, false);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, false);
         // Create a space packet extractor function on the virtual channel (frame -> list of space packets)
         VirtualChannelReceiverSpacePacketMapper<TmTransferFrame> packetMapper = new VirtualChannelReceiverSpacePacketMapper<>(vc0);
         // Create the space packet extraction processor
@@ -96,7 +97,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
 
         // Build the frame decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -111,7 +112,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         frameDecoderProcessor.subscribe(vc0filter);
 
         // Create a virtual channel for VC0, do not ignore other VCs (exception on VC violation)
-        TmReceiverVirtualChannel vc0 = new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        TmVirtualChannelReceiver vc0 = new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Create a space packet extractor function on the virtual channel (frame -> list of space packets)
         VirtualChannelReceiverSpacePacketMapper<TmTransferFrame> packetMapper = new VirtualChannelReceiverSpacePacketMapper<>(vc0);
         // Create the space packet extraction processor

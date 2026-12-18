@@ -21,12 +21,14 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmRandomizerDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractReceiverVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmReceiverVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import javafx.event.ActionEvent;
@@ -111,9 +113,10 @@ public class TmAosTab implements Initializable {
             // TM
             try {
                 TmTransferFrame ttf = new TmTransferFrame(bdata,
-                        tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
-                        Integer.parseInt(tmAosSecurityTrailerTextField.getText()));
+                        new TmFrameConfiguration(
+                                tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
+                                Integer.parseInt(tmAosSecurityTrailerTextField.getText())));
                 processTmFrame(ttf, reedSolomonVerified, reedSolomonValid);
                 return;
             } catch (Exception e) {
@@ -124,13 +127,14 @@ public class TmAosTab implements Initializable {
             // AOS
             try {
                 AosTransferFrame aosf = new AosTransferFrame(bdata,
-                        tmAosFhcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosInsertZoneTextField.getText()),
-                        AosTransferFrame.UserDataType.M_PDU,
-                        tmAosOcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
-                        Integer.parseInt(tmAosSecurityTrailerTextField.getText()));
+                        new AosFrameConfiguration(
+                                tmAosFhcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosInsertZoneTextField.getText()),
+                                AosTransferFrame.UserDataType.M_PDU,
+                                tmAosOcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
+                                Integer.parseInt(tmAosSecurityTrailerTextField.getText())));
                 processAosFrame(aosf, reedSolomonVerified, reedSolomonValid);
                 return;
             } catch (Exception e) {
@@ -188,10 +192,10 @@ public class TmAosTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, AosTransferFrame aosf) {
-        AosReceiverVirtualChannel vc = new AosReceiverVirtualChannel(aosf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        AosVirtualChannelReceiver vc = new AosVirtualChannelReceiver(aosf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 addLine(sb, "Packet", StringUtil.toHexDump(packet));
             }
         });
@@ -199,10 +203,10 @@ public class TmAosTab implements Initializable {
     }
 
     private void extractPacketsFrom(StringBuilder sb, TmTransferFrame ttf) {
-        TmReceiverVirtualChannel vc = new TmReceiverVirtualChannel(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
+        TmVirtualChannelReceiver vc = new TmVirtualChannelReceiver(ttf.getVirtualChannelId(), VirtualChannelAccessMode.PACKET, false);
         vc.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 addLine(sb, "Packet", StringUtil.toHexDump(packet));
             }
         });

@@ -18,6 +18,7 @@ package eu.dariolucia.ccsds.inspector.connectors.file;
 
 import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -43,6 +44,7 @@ public class AosFileConnector extends AbstractAsciiFileConnector {
 
 	@Override
 	protected AnnotatedObject getData(byte[] frame) {
-		return new AosTransferFrame(frame, fhcfPresent, insertZoneLength, userDataType, ocfPresent, fecfPresent);
+		return new AosTransferFrame(frame,
+		        new AosFrameConfiguration(fhcfPresent, insertZoneLength, userDataType, ocfPresent, fecfPresent));
 	}
 }

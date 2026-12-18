@@ -19,6 +19,7 @@ package eu.dariolucia.ccsds.tmtc.coding.decoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.CltuEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.CltuRandomizerEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.TcTransferFrameBuilder;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ public class TcDecoderTest {
         Optional<byte[]> decoded = List.of(input).stream().map(cltuDecoder).map(randomizer).findFirst();
         assertTrue(decoded.isPresent());
         // Use the decoding function to remove also the virtual fill, if any
-        TcTransferFrame frame = TcTransferFrame.decodingFunction((vc) -> false, false).apply(decoded.get());
+        TcTransferFrame frame = TcTransferFrame.decodingFunction(
+                new TcFrameConfiguration((vc) -> false, false)).apply(decoded.get());
 
         assertEquals(tctf.getSpacecraftId(), frame.getSpacecraftId());
         assertEquals(tctf.isBypassFlag(), frame.isBypassFlag());

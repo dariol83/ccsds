@@ -16,9 +16,9 @@
 package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.TmVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
@@ -36,18 +36,18 @@ class EncapsulationPacketFragmentedHeaderTest {
     @Test
     void testEncapsulationHeadersSpanningMultipleFrames() {
         assertAll("TM/AOS headers fragmented over small packet data fields",
-                () -> verifyFragments(new TmSenderVirtualChannel(1, 0,
+                () -> verifyFragments(new TmVirtualChannelSender(1, 0,
                                 VirtualChannelAccessMode.ENCAPSULATION, true, 10, () -> 0, null),
-                        new TmReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
+                        new TmVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         TmTransferFrame.class),
-                () -> verifyFragments(new AosSenderVirtualChannel(1, 0,
+                () -> verifyFragments(new AosVirtualChannelSender(1, 0,
                                 VirtualChannelAccessMode.ENCAPSULATION, true, 12, null),
-                        new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true),
+                        new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true),
                         AosTransferFrame.class));
     }
 
-    private static <T extends AbstractTransferFrame> void verifyFragments(AbstractSenderVirtualChannel<T> sender,
-            AbstractReceiverVirtualChannel<T> receiver, Class<T> frameType) {
+    private static <T extends AbstractTransferFrame> void verifyFragments(AbstractVirtualChannelSender<T> sender,
+            AbstractTmTcAosVirtualChannelReceiver<T> receiver, Class<T> frameType) {
         EncapsulationPacket[] packets = {
                 dataPacket(3, new byte[] {0x31, 0x32}),
                 dataPacket(2, new byte[0]),
@@ -64,7 +64,7 @@ class EncapsulationPacketFragmentedHeaderTest {
         int[] firstFrameIndices = {0, 5, 7, 8};
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc,
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc,
                     AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator,
                     List<PacketGap> gaps) {
                 int index = extracted.size();
@@ -77,7 +77,7 @@ class EncapsulationPacketFragmentedHeaderTest {
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc,
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc,
                     int missingFrames) {
                 fail("Consecutive frames must not report a gap");
             }

@@ -31,9 +31,9 @@ import java.util.function.Supplier;
 /**
  * This class allows to send AOS frames built from space packets, bit streams or using the VCA mode. It can work in pull and push mode.
  *
- * For additional details, refers to the parent {@link AbstractSenderVirtualChannel} documentation.
+ * For additional details, refers to the parent {@link AbstractTmTcAosVirtualChannelSender} documentation.
  */
-public class AosSenderVirtualChannel extends AbstractSenderVirtualChannel<AosTransferFrame> {
+public class AosVirtualChannelSender extends AbstractTmTcAosVirtualChannelSender<AosTransferFrame> {
 
 	private final IntFunction<AbstractOcf> ocfSupplier;
 
@@ -57,19 +57,19 @@ public class AosSenderVirtualChannel extends AbstractSenderVirtualChannel<AosTra
 	private final int secHeaderLength;
 	private final int secTrailerLength;
 
-	public AosSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier) {
+	public AosVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier) {
 		this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, ocfSupplier, false, false, 0, null);
 	}
 
-	public AosSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, boolean virtualChannelFrameCountCycleInUse, boolean fhecfPresent, int insertZoneLength, IntFunction<byte[]> insertZoneSupplier) {
+	public AosVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, boolean virtualChannelFrameCountCycleInUse, boolean fhecfPresent, int insertZoneLength, IntFunction<byte[]> insertZoneSupplier) {
 		this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, ocfSupplier, virtualChannelFrameCountCycleInUse, fhecfPresent, insertZoneLength, insertZoneSupplier, null, 0, 0, null, null);
 	}
 
-	public AosSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, IVirtualChannelDataProvider dataProvider) {
+	public AosVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, IVirtualChannelDataProvider dataProvider) {
 		this(spacecraftId, virtualChannelId, mode, fecfPresent, frameLength, ocfSupplier, false, false, 0, null, dataProvider, 0, 0, null, null);
 	}
 
-	public AosSenderVirtualChannel(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, boolean virtualChannelFrameCountCycleInUse, boolean fhecfPresent, int insertZoneLength, IntFunction<byte[]> insertZoneSupplier, IVirtualChannelDataProvider dataProvider,
+	public AosVirtualChannelSender(int spacecraftId, int virtualChannelId, VirtualChannelAccessMode mode, boolean fecfPresent, int frameLength, IntFunction<AbstractOcf> ocfSupplier, boolean virtualChannelFrameCountCycleInUse, boolean fhecfPresent, int insertZoneLength, IntFunction<byte[]> insertZoneSupplier, IVirtualChannelDataProvider dataProvider,
 								   int secHeaderLength, int secTrailerLength, Supplier<byte[]> secHeaderSupplier, Supplier<byte[]> secTrailerSupplier) {
 		super(spacecraftId, virtualChannelId, mode, fecfPresent, dataProvider);
 		this.frameLength = frameLength;

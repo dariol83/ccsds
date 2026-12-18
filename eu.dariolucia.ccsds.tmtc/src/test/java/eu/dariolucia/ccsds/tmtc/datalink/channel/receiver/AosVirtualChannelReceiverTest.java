@@ -21,10 +21,11 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractSenderVirtualChannel;
-import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosSenderVirtualChannel;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSender;
+import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.builder.SpacePacketBuilder;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
@@ -38,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class AosReceiverVirtualChannelTest {
+class AosVirtualChannelReceiverTest {
 
     private static final String FILE_TM1 = "dumpFile_aos_1.hex";
     private static final String FILE_TM1_ENCAPSULATION = "dumpFile_aos_1_encapsulation.hex";
@@ -48,11 +49,11 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0SpacePacketSegmentedBigPacket() {
 
-        AosSenderVirtualChannel senderVc = new AosSenderVirtualChannel(111, 0, VirtualChannelAccessMode.PACKET, false, 892, null);
+        AosVirtualChannelSender senderVc = new AosVirtualChannelSender(111, 0, VirtualChannelAccessMode.PACKET, false, 892, null);
         List<AosTransferFrame> aosFrames = new LinkedList<>();
         senderVc.register(new IVirtualChannelSenderOutput() {
             @Override
-            public void transferFrameGenerated(AbstractSenderVirtualChannel vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
+            public void transferFrameGenerated(AbstractVirtualChannelSender vc, AbstractTransferFrame generatedFrame, int bufferedBytes) {
                 aosFrames.add((AosTransferFrame) generatedFrame);
             }
         });
@@ -68,19 +69,19 @@ class AosReceiverVirtualChannelTest {
         senderVc.dispatch(builder.build());
 
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -89,17 +90,17 @@ class AosReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -116,19 +117,19 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0SpacePacket() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -137,17 +138,17 @@ class AosReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
         });
@@ -157,7 +158,13 @@ class AosReceiverVirtualChannelTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames
@@ -170,7 +177,7 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0Gap() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.PACKET, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.PACKET, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
@@ -178,12 +185,12 @@ class AosReceiverVirtualChannelTest {
         AtomicBoolean gapDetected = new AtomicBoolean(false);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -192,17 +199,17 @@ class AosReceiverVirtualChannelTest {
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
                 gapDetected.set(true);
             }
         });
@@ -212,7 +219,13 @@ class AosReceiverVirtualChannelTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames
@@ -226,29 +239,29 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosBitstream() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.BITSTREAM, true);
-        AosReceiverVirtualChannel vc1 = new AosReceiverVirtualChannel(1, VirtualChannelAccessMode.BITSTREAM, true);
-        AosReceiverVirtualChannel vc63 = new AosReceiverVirtualChannel(63, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc1 = new AosVirtualChannelReceiver(1, VirtualChannelAccessMode.BITSTREAM, true);
+        AosVirtualChannelReceiver vc63 = new AosVirtualChannelReceiver(63, VirtualChannelAccessMode.BITSTREAM, true);
         // Subscribe a collector
         final AtomicInteger frameCounter = new AtomicInteger(0);
         IVirtualChannelReceiverOutput output = new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 fail("No space packets expected");
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
                 fail("No VCA user data expected");
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
                 if(vc.getVirtualChannelId() == 0) {
                     assertEquals(8*300 + 3, numBits);
                 } else if(vc.getVirtualChannelId() == 1) {
@@ -257,7 +270,7 @@ class AosReceiverVirtualChannelTest {
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
                 fail("No gaps expected");
             }
         };
@@ -270,21 +283,39 @@ class AosReceiverVirtualChannelTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 0)
                 .forEach(vc0);
         reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_BITSTREAM));
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 63)
                 .forEach(vc63);
         reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_BITSTREAM));
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 1)
                 .forEach(vc1);
         // Check the number of frames
@@ -295,39 +326,39 @@ class AosReceiverVirtualChannelTest {
     @Test
     public void testAosVc0EncapsulationPacket() {
         // Create a virtual channel for VC0
-        AosReceiverVirtualChannel vc0 = new AosReceiverVirtualChannel(0, VirtualChannelAccessMode.ENCAPSULATION, true);
+        AosVirtualChannelReceiver vc0 = new AosVirtualChannelReceiver(0, VirtualChannelAccessMode.ENCAPSULATION, true);
         // Subscribe a packet collector
         List<byte[]> goodPackets = new CopyOnWriteArrayList<>();
         List<byte[]> badPackets = new CopyOnWriteArrayList<>();
         final AtomicInteger frameCounter = new AtomicInteger(0);
         vc0.register(new IVirtualChannelReceiverOutput() {
             @Override
-            public void transferFrameReceived(AbstractReceiverVirtualChannel vc, AbstractTransferFrame receivedFrame) {
+            public void transferFrameReceived(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame receivedFrame) {
                 frameCounter.incrementAndGet();
             }
 
             @Override
-            public void spacePacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void spacePacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
 
             }
 
             @Override
-            public void dataExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data) {
+            public void dataExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data) {
 
             }
 
             @Override
-            public void bitstreamExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame frame, byte[] data, int numBits) {
+            public void bitstreamExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame frame, byte[] data, int numBits) {
 
             }
 
             @Override
-            public void gapDetected(AbstractReceiverVirtualChannel vc, int expectedVc, int receivedVc, int missingFrames) {
+            public void gapDetected(AbstractVirtualChannelReceiver<?> vc, int expectedVc, int receivedVc, int missingFrames) {
 
             }
 
             @Override
-            public void encapsulationPacketExtracted(AbstractReceiverVirtualChannel vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
+            public void encapsulationPacketExtracted(AbstractVirtualChannelReceiver<?> vc, AbstractTransferFrame firstFrame, byte[] packet, boolean qualityIndicator) {
                 if(qualityIndicator) {
                     goodPackets.add(packet);
                 } else {
@@ -339,7 +370,13 @@ class AosReceiverVirtualChannelTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_ENCAPSULATION));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames
