@@ -24,6 +24,7 @@ import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -445,8 +446,8 @@ public class FopEngine {
      *     <li>the internal executors are shutdown</li>
      * </ul>
      *
-     * Calling other methods after that this method is invoked will likely cause the raising of {@link java.lang.reflect.InvocationTargetException}
-     * due to the fact that the executors are shut down.
+     * Late internal callbacks are discarded once their executor shuts down. Requests submitted
+     * by callers after shutdown can throw {@link RejectedExecutionException}.
      */
     public void dispose() {
         fopExecutor.submit(() -> {
@@ -530,7 +531,7 @@ public class FopEngine {
         restartTimer(); // d)
         setAdOutReadyFlag(false); // e)
         AbstractCop1TransferFrame frameToTransmit = wireFrame;
-        lowLevelExecutor.execute(() -> forwardToOutput(frameToTransmit)); // f)
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(frameToTransmit)); // f)
     }
 
     /**
@@ -547,7 +548,7 @@ public class FopEngine {
         this.transmissionCount = 1; // b)
         restartTimer(); // c)
         setBcOutReadyFlag(false); // d)
-        lowLevelExecutor.execute(() -> forwardToOutput(wireFrame)); // e)
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(wireFrame)); // e)
     }
 
     /**
@@ -565,10 +566,10 @@ public class FopEngine {
             wireFrame = prepareBypassFrame(frame);
         } catch (RuntimeException e) {
             // Report the same lower-layer failure as a frame rejected during transmission.
-            fopExecutor.execute(() -> processLowerLayer(frame, false));
+            lowerLayer(frame, false);
             return;
         }
-        lowLevelExecutor.execute(() -> forwardToOutput(wireFrame)); // b)
+        executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(wireFrame)); // b)
     }
 
     private AbstractCop1TransferFrame prepareBypassFrame(AbstractCop1TransferFrame frame) {
@@ -653,7 +654,7 @@ public class FopEngine {
             if(optBcFrame.isPresent() && optBcFrame.get().isToBeRetransmitted()) {
                 setBcOutReadyFlag(false);
                 optBcFrame.get().setToBeRetransmitted(false); // Not specified by the state machine, but if this is not done, the accept() of the lower procedure will trigger again a lookDirective that will send this
-                lowLevelExecutor.execute(() -> forwardToOutput(optBcFrame.get().getFrame()));
+                executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(optBcFrame.get().getFrame()));
             }
         }
     }
@@ -675,7 +676,7 @@ public class FopEngine {
             if(optAdFrame.isPresent()) { // b)
                 optAdFrame.get().setToBeRetransmitted(false);
                 setAdOutReadyFlag(false);
-                lowLevelExecutor.execute(() -> forwardToOutput(optAdFrame.get().getFrame()));
+                executeBackgroundTask(lowLevelExecutor, () -> forwardToOutput(optAdFrame.get().getFrame()));
             } else { // c)
                 // If no Type-AD Transfer Frame is marked 'To_Be_Retransmitted', checking if both V(S) < NN(R) + K and
                 // a Type-AD FDU is available on the Wait_Queue. If so, the FDU is removed from the Wait_Queue, an
@@ -1219,10 +1220,21 @@ public class FopEngine {
     }
 
     private void lowerLayer(AbstractCop1TransferFrame frame, boolean accepted) {
-        if(fopExecutor.isTerminated()) {
+        executeBackgroundTask(fopExecutor, () -> processLowerLayer(frame, accepted));
+    }
+
+    private static void executeBackgroundTask(ExecutorService executor, Runnable task) {
+        if (executor.isShutdown()) {
             return;
         }
-        fopExecutor.execute(() -> processLowerLayer(frame, accepted));
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException e) {
+            // Shutdown can begin between checking the executor and submitting the task.
+            if (!executor.isShutdown()) {
+                throw e;
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1238,7 +1250,7 @@ public class FopEngine {
     private void timerExpired(TimerTask expiredTask) {
         synchronized (fopTimer) {
             if(currentTimer == expiredTask) {
-                fopExecutor.execute(this::processTimerExpired);
+                executeBackgroundTask(fopExecutor, this::processTimerExpired);
             }
         }
     }
