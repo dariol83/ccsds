@@ -219,6 +219,16 @@ counters for COP-none.
   CCSDS 732.1-B-3 §6.5.2.2 explains how a later accepted expedited frame can move
   the replay window past an AD frame awaiting retransmission.
 
+### Managed frame layouts
+
+The TM, TC, AOS, and USLP frame constructors and their `decodingFunction`
+factories accept immutable frame configurations. Use `TmFrameConfiguration` for
+FECF and optional security lengths, `TcFrameConfiguration` to add the
+per-VC segmentation policy, and `AosFrameConfiguration` for FHEC, Insert Zone,
+data field type, OCF, FECF and optional security lengths. Zero security lengths
+select a layout without security fields. The configurations carry wire layout
+parameters, so an application can reuse the same instance across decoded frames.
+
 ### Frame-level reception
 
 `TransferFrameReceiver<F>` accepts decoded TM, TC, AOS, or USLP frames. Use one
@@ -306,7 +316,8 @@ Objective: extract the space packets from the transfer frames.
             + this.frameLength/223 * 32); // RS 223/255 encoding
 
     // Then the channel decoder: functions are applied in order - first the sync word removal, then derandomization, then RS check
-    ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(this.useFecf));
+    TmFrameConfiguration tmLayout = new TmFrameConfiguration(this.useFecf);
+    ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(tmLayout));
     channelDecoder.addDecodingFunction(new TmAsmDecoder());
     channelDecoder.addDecodingFunction(new TmRandomizerDecoder());
     channelDecoder.addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, this.frameLength/223, true));

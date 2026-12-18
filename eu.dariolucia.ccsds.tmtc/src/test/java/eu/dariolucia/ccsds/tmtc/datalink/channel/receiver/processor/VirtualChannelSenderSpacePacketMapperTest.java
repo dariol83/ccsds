@@ -25,6 +25,7 @@ import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.function.VirtualChannelReceiverSpacePacketMapper;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.processor.ConsumerWrapper;
@@ -50,7 +51,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
 
         // Build the frame decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -96,7 +97,7 @@ class VirtualChannelSenderSpacePacketMapperTest {
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
 
         // Build the frame decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();

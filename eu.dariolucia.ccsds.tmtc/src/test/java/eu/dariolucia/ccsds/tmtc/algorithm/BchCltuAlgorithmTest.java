@@ -17,6 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.algorithm;
 
 import eu.dariolucia.ccsds.tmtc.datalink.builder.TcTransferFrameBuilder;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class BchCltuAlgorithmTest {
 
 		byte[] tcFrame = BchCltuAlgorithm.decode(cltuBytes);
 		assertNotNull(tcFrame);
-		TcTransferFrame tctf = new TcTransferFrame(tcFrame, (vc) -> true, false);
+		TcTransferFrame tctf = new TcTransferFrame(tcFrame, new TcFrameConfiguration((vc) -> true, false));
 
 		assertTrue(tctf.isValid());
 
@@ -80,7 +81,8 @@ class BchCltuAlgorithmTest {
 		byte[] decodedWithFill = customAlgorithm.decodeCltu(encoded);
 		assertEquals(15 + 6, decodedWithFill.length);
 
-		TcTransferFrame decoded = TcTransferFrame.decodingFunction((vc) -> false, false).apply(decodedWithFill);
+		TcTransferFrame decoded = TcTransferFrame.decodingFunction(
+		        new TcFrameConfiguration((vc) -> false, false)).apply(decodedWithFill);
 		assertNotNull(decoded);
 		assertEquals(tctf.getSpacecraftId(), decoded.getSpacecraftId());
 		assertEquals(tctf.getVirtualChannelId(), decoded.getVirtualChannelId());

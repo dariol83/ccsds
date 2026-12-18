@@ -41,6 +41,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceive
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -150,7 +151,7 @@ public class SleTmProcessor {
                     // Get the frame
                     byte[] data = ((RafTransferDataInvocation) operation).getData().value;
                     // Create the frame object
-                    TmTransferFrame frame = new TmTransferFrame(data, useFecf);
+                    TmTransferFrame frame = new TmTransferFrame(data, new TmFrameConfiguration(useFecf));
                     // Process the frame (packet extraction, packet identification, parameter extraction, parameter printing)
                     masterChannelDemuxer.processFrame(frame);
                 }

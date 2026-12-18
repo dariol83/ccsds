@@ -28,7 +28,7 @@ class TmTransferFrameTest {
 
     @Test
     public void testTmTransferFrameDecoding() {
-        TmTransferFrame ttf = new TmTransferFrame(FIRST_FRAME, false);
+        TmTransferFrame ttf = new TmTransferFrame(FIRST_FRAME, new TmFrameConfiguration(false));
         assertEquals(123, ttf.getSpacecraftId());
         assertEquals(2, ttf.getVirtualChannelId());
         assertTrue(ttf.isOcfPresent());
@@ -42,7 +42,7 @@ class TmTransferFrameTest {
         assertEquals(0, ttf.getSecondaryHeaderVersionNumber());
         assertEquals(3, ttf.getSecondaryHeaderLength());
 
-        ttf = new TmTransferFrame(SECOND_FRAME, false);
+        ttf = new TmTransferFrame(SECOND_FRAME, new TmFrameConfiguration(false));
         assertEquals(123, ttf.getSpacecraftId());
         assertEquals(2, ttf.getVirtualChannelId());
         assertTrue(ttf.isOcfPresent());

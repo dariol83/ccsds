@@ -23,6 +23,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannel
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import javafx.event.ActionEvent;
@@ -114,10 +115,11 @@ public class TcCltuTab implements Initializable {
                 sb.append("\n");
             }
             TcTransferFrame ttf = new TcTransferFrame(bdata,
-                    o -> tcCltuSegmentationChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                    tcCltuFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                    Integer.parseInt(tcCltuSecurityHeaderTextField.getText()),
-                    Integer.parseInt(tcCltuSecurityTrailerTextField.getText()));
+                    new TcFrameConfiguration(
+                            o -> tcCltuSegmentationChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                            tcCltuFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                            Integer.parseInt(tcCltuSecurityHeaderTextField.getText()),
+                            Integer.parseInt(tcCltuSecurityTrailerTextField.getText())));
             processTcFrame(ttf, sb);
             return;
         } catch (Exception e) {

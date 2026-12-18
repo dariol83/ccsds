@@ -20,6 +20,7 @@ import eu.dariolucia.ccsds.tmtc.algorithm.ReedSolomonAlgorithm;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.ReedSolomonEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.TmTransferFrameBuilder;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class TmChannelEncoderTest {
 			assertEquals(1279, frame.length);
 			assertArrayEquals(TmAsmEncoder.DEFAULT_ATTACHED_SYNC_MARKER, Arrays.copyOfRange(frame, 0, 4));
 			byte[] realFrame = Arrays.copyOfRange(frame, 4, frame.length - 160);
-			TmTransferFrame ttf = new TmTransferFrame(realFrame, false);
+			TmTransferFrame ttf = new TmTransferFrame(realFrame, new TmFrameConfiguration(false));
 			assertEquals(789, ttf.getSpacecraftId());
 			assertEquals(2, ttf.getVirtualChannelId());
 			assertEquals(123, ttf.getVirtualChannelFrameCount());
@@ -79,7 +80,7 @@ class TmChannelEncoderTest {
 			assertEquals(1279, frame.length);
 			assertArrayEquals(TmAsmEncoder.DEFAULT_ATTACHED_SYNC_MARKER, Arrays.copyOfRange(frame, 0, 4));
 			byte[] realFrame = Arrays.copyOfRange(frame, 4, frame.length - 160);
-			TmTransferFrame ttf = new TmTransferFrame(realFrame, false);
+			TmTransferFrame ttf = new TmTransferFrame(realFrame, new TmFrameConfiguration(false));
 			assertEquals(789, ttf.getSpacecraftId());
 			assertEquals(2, ttf.getVirtualChannelId());
 			assertEquals(123, ttf.getVirtualChannelFrameCount());

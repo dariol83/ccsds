@@ -22,6 +22,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
@@ -49,7 +50,7 @@ class VirtualChannelReceiverSpacePacketFlatMapperTest {
         List<SpacePacket> packets = StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .flatMap(flatMapper) // Map the frames to a stream of space packets
                 .collect(Collectors.toList()); // Collect the space packets

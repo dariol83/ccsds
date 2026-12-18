@@ -39,6 +39,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceive
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -124,7 +125,8 @@ public class TmCaduFileProcessor {
                             + TmAsmEncoder.DEFAULT_ATTACHED_SYNC_MARKER.length  // Assume CCSDS ASM (4 bytes)
                             + this.frameLength / 223 * 32); // Assume a RS 223/255 encoding
             // Then the channel decoder
-            ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(this.useFecf));
+            ChannelDecoder<TmTransferFrame> channelDecoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(
+                    new TmFrameConfiguration(this.useFecf)));
             // Add ASM decoder
             channelDecoder.addDecodingFunction(new TmAsmDecoder());
             // Add derandomization if set

@@ -20,6 +20,7 @@ import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
 import eu.dariolucia.ccsds.tmtc.algorithm.BchCltuAlgorithm;
 import eu.dariolucia.ccsds.tmtc.algorithm.RandomizerAlgorithm;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -56,6 +57,7 @@ public class TcFileConnector extends AbstractAsciiFileConnector {
 		if(derandomize) {
 			RandomizerAlgorithm.randomizeFrameCltu(decodedFrame);
 		}
-		return new TcTransferFrame(decodedFrame, vc -> segmented, fecfPresent, secHeaderLength, secTrailerLength);
+		return new TcTransferFrame(decodedFrame,
+		        new TcFrameConfiguration(vc -> segmented, fecfPresent, secHeaderLength, secTrailerLength));
 	}
 }

@@ -18,6 +18,7 @@ package eu.dariolucia.ccsds.inspector.connectors.file;
 
 import eu.dariolucia.ccsds.inspector.api.ConnectorConfiguration;
 import eu.dariolucia.ccsds.inspector.api.IConnectorObserver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.AnnotatedObject;
 
@@ -50,7 +51,8 @@ public class TmCaduBinaryFileConnector extends AbstractBinaryFileConnector {
 	@Override
 	protected AnnotatedObject getData(byte[] cadu) {
 		// This read assumes that the CADU is good
-		return new TmTransferFrame(Arrays.copyOfRange(cadu, asmLength, cadu.length - rsLength), this.fecfPresent);
+		return new TmTransferFrame(Arrays.copyOfRange(cadu, asmLength, cadu.length - rsLength),
+		        new TmFrameConfiguration(this.fecfPresent));
 	}
 
 }

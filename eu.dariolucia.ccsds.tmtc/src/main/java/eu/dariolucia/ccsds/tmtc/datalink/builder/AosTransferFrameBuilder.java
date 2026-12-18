@@ -17,6 +17,7 @@
 package eu.dariolucia.ccsds.tmtc.datalink.builder;
 
 import eu.dariolucia.ccsds.tmtc.algorithm.Crc16Algorithm;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 
 import java.nio.ByteBuffer;
@@ -346,8 +347,15 @@ public class AosTransferFrameBuilder implements ITransferFrameBuilder<AosTransfe
         }
 
         // Return the frame
-        return new AosTransferFrame(encodedFrame, frameHeaderErrorControlPresent, insertZoneLength, userDataType, ocfPresent, fecfPresent,
-                securityHeader != null ? securityHeader.length : 0, securityTrailer != null ? securityTrailer.length : 0);
+        return new AosTransferFrame(encodedFrame,
+                new AosFrameConfiguration(
+                        frameHeaderErrorControlPresent,
+                        insertZoneLength,
+                        userDataType,
+                        ocfPresent,
+                        fecfPresent,
+                        securityHeader != null ? securityHeader.length : 0,
+                        securityTrailer != null ? securityTrailer.length : 0));
     }
 
     private void computeFHEC(byte[] encodedFrame) {

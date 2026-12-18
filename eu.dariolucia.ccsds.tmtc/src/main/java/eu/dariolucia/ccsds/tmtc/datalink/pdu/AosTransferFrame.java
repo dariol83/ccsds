@@ -47,34 +47,13 @@ public class AosTransferFrame extends AbstractTransferFrame {
     );
 
     /**
-     * Decoding function for AOS frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     * Security protocol information is considered missing.
+     * Decodes AOS frames from the channel decoder.
      *
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @return the AOS frame decoding function
+     * @param configuration managed frame layout
+     * @return the decoding function
      */
-    public static IDecodingFunction<AosTransferFrame> decodingFunction(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent) {
-        return decodingFunction(frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, 0, 0);
-    }
-
-    /**
-     * Decoding function for AOS frames, which can be used when building {@link eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder} objects.
-     *
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     * @return the AOS frame decoding function
-     */
-    public static IDecodingFunction<AosTransferFrame> decodingFunction(boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        return input -> new AosTransferFrame(input, frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, securityHeaderLength, securityTrailerLength);
+    public static IDecodingFunction<AosTransferFrame> decodingFunction(AosFrameConfiguration configuration) {
+        return input -> new AosTransferFrame(input, configuration);
     }
 
     /**
@@ -126,42 +105,19 @@ public class AosTransferFrame extends AbstractTransferFrame {
     private final int securityTrailerLength;
 
     /**
-     * Constructor of a AOS transfer frame, assuming no security protocol used.
+     * Decodes one complete transfer frame.
      *
-     * @param frame the frame data
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
+     * @param frame complete frame bytes
+     * @param configuration managed frame layout
      */
-    public AosTransferFrame(byte[] frame, boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent) {
-        this(frame, frameHeaderErrorControlPresent, transferFrameInsertZoneLength, userDataType, ocfPresent, fecfPresent, 0, 0);
-    }
-
-    /**
-     * Constructor of a AOS transfer frame.
-     *
-     * @param frame the frame data
-     * @param frameHeaderErrorControlPresent true if the FHEC is present, false otherwise
-     * @param transferFrameInsertZoneLength size of the insert zone field in bytes, 0 if not present
-     * @param userDataType user data type, depending on the channel access service: M_PDU, B_PDU, VCA or IDLE for VC 63 frames
-     * @param ocfPresent true if the OCF is present, false otherwise
-     * @param fecfPresent true if the FECF is present, false otherwise
-     * @param securityHeaderLength size of the security header length in bytes, 0 if not present
-     * @param securityTrailerLength size of the security trailer length in bytes, 0 if not present
-     */
-    public AosTransferFrame(byte[] frame, boolean frameHeaderErrorControlPresent, int transferFrameInsertZoneLength, UserDataType userDataType, boolean ocfPresent, boolean fecfPresent, int securityHeaderLength, int securityTrailerLength) {
-        super(frame, fecfPresent);
-
-        // Frame header error control field is only assumed as an additional 2 bytes: no R-S error correction on the protected header fields is performed, only error control
-        this.ocfPresent = ocfPresent;
-        this.frameHeaderErrorControlPresent = frameHeaderErrorControlPresent;
-        this.transferFrameInsertZoneLength = transferFrameInsertZoneLength;
-        this.userDataType = userDataType;
-
-        this.securityHeaderLength = securityHeaderLength;
-        this.securityTrailerLength = securityTrailerLength;
+    public AosTransferFrame(byte[] frame, AosFrameConfiguration configuration) {
+        super(frame, configuration.isFecfPresent());
+        this.ocfPresent = configuration.isOcfPresent();
+        this.frameHeaderErrorControlPresent = configuration.isFrameHeaderErrorControlPresent();
+        this.transferFrameInsertZoneLength = configuration.getInsertZoneLength();
+        this.userDataType = configuration.getUserDataType();
+        this.securityHeaderLength = configuration.getSecurityHeaderLength();
+        this.securityTrailerLength = configuration.getSecurityTrailerLength();
 
         ByteBuffer in = ByteBuffer.wrap(frame);
         short twoOctets = in.getShort();

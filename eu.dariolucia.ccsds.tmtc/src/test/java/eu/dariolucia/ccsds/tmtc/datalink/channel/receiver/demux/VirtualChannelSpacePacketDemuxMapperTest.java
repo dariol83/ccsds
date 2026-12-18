@@ -22,6 +22,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
@@ -57,7 +58,7 @@ class VirtualChannelSpacePacketDemuxMapperTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .map(demux) // Map the frame to the list of space packets
                 .flatMap(Collection::stream) // Now flatten the list and stream the extracted packets
                 .map(SpacePacket::getPacket) // Get the packet body

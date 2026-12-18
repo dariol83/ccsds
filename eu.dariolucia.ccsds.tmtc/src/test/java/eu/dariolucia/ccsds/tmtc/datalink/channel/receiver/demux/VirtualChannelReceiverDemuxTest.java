@@ -25,6 +25,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AbstractVirtualChannel
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class VirtualChannelReceiverDemuxTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(demux); // Push to the demux
         // Check the list of packets
         assertEquals(613, goodPackets.size());
@@ -152,7 +153,7 @@ class VirtualChannelReceiverDemuxTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(demux); // Push to the demux
         // Check the list of packets
         assertEquals(613, goodPackets.size());

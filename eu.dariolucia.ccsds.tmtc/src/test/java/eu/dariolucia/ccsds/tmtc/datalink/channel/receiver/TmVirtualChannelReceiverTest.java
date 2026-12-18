@@ -22,6 +22,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.EncapsulationPacket;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
@@ -95,7 +96,7 @@ class TmVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the list of packets
@@ -149,7 +150,7 @@ class TmVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 7) // Filter out VCs not equal to 7
                 .forEach(vc7);
         // Check the list of packets (none - only idle frames)
@@ -160,7 +161,7 @@ class TmVirtualChannelReceiverTest {
         boolean allIdleFrames = StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 7) // Filter out VCs not equal to 7
                 .allMatch(TmTransferFrame::isIdleFrame);
 
@@ -204,7 +205,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM2));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(vc1);
         // Check the list of packets
         assertEquals(6, goodPackets.size());
@@ -254,7 +255,7 @@ class TmVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
 
@@ -263,7 +264,7 @@ class TmVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 1) // Filter out VCs not equal to 1
                 .forEach(vc1);
 
@@ -272,7 +273,7 @@ class TmVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 7) // Filter out VCs not equal to 1
                 .forEach(vc7);
 
@@ -318,7 +319,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM3));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(vc0);
         // Check the list of packets
         assertEquals(10, goodPackets.size());
@@ -372,7 +373,7 @@ class TmVirtualChannelReceiverTest {
 
         // Use stream approach: no need for decoder
         frames.stream()
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(vc0);
         // Check the list of packets
         assertEquals(1, gapDetected.get());
@@ -428,7 +429,7 @@ class TmVirtualChannelReceiverTest {
 
         // Use stream approach: no need for decoder
         frames.stream()
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(vc0);
         // Check the list of packets
         assertEquals(1, gapDetected.get());
@@ -488,7 +489,7 @@ class TmVirtualChannelReceiverTest {
 
         // Use stream approach: no need for decoder
         frames.stream()
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .forEach(vc0);
         // Check the list of packets
         assertEquals(0, gapDetected.get());
@@ -547,7 +548,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM_ENC));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the list of packets
@@ -648,7 +649,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM_ENC_GAP));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the list of packets
@@ -692,7 +693,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM_GAP));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the list of packets
@@ -733,7 +734,7 @@ class TmVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM_ENC_GAP_2));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the list of packets

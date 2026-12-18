@@ -26,7 +26,9 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.AosVirtualChannelRecei
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceiverOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TmVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import javafx.event.ActionEvent;
@@ -111,9 +113,10 @@ public class TmAosTab implements Initializable {
             // TM
             try {
                 TmTransferFrame ttf = new TmTransferFrame(bdata,
-                        tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
-                        Integer.parseInt(tmAosSecurityTrailerTextField.getText()));
+                        new TmFrameConfiguration(
+                                tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
+                                Integer.parseInt(tmAosSecurityTrailerTextField.getText())));
                 processTmFrame(ttf, reedSolomonVerified, reedSolomonValid);
                 return;
             } catch (Exception e) {
@@ -124,13 +127,14 @@ public class TmAosTab implements Initializable {
             // AOS
             try {
                 AosTransferFrame aosf = new AosTransferFrame(bdata,
-                        tmAosFhcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosInsertZoneTextField.getText()),
-                        AosTransferFrame.UserDataType.M_PDU,
-                        tmAosOcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
-                        Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
-                        Integer.parseInt(tmAosSecurityTrailerTextField.getText()));
+                        new AosFrameConfiguration(
+                                tmAosFhcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosInsertZoneTextField.getText()),
+                                AosTransferFrame.UserDataType.M_PDU,
+                                tmAosOcfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                tmAosFecfChoicebox.getSelectionModel().getSelectedItem().equals(YES),
+                                Integer.parseInt(tmAosSecurityHeaderTextField.getText()),
+                                Integer.parseInt(tmAosSecurityTrailerTextField.getText())));
                 processAosFrame(aosf, reedSolomonVerified, reedSolomonValid);
                 return;
             } catch (Exception e) {

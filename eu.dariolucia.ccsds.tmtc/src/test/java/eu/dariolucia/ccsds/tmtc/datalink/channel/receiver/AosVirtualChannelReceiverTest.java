@@ -25,6 +25,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AbstractVirtualChannelSe
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.AosVirtualChannelSender;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.sender.IVirtualChannelSenderOutput;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AosTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.builder.SpacePacketBuilder;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
@@ -157,7 +158,13 @@ class AosVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames
@@ -212,7 +219,13 @@ class AosVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames
@@ -270,21 +283,39 @@ class AosVirtualChannelReceiverTest {
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 0)
                 .forEach(vc0);
         reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_BITSTREAM));
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 63)
                 .forEach(vc63);
         reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_BITSTREAM));
         StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223, 4, false)) // Remove R-S codeblock
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.B_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.B_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(t -> t.getVirtualChannelId() == 1)
                 .forEach(vc1);
         // Check the number of frames
@@ -339,7 +370,13 @@ class AosVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1_ENCAPSULATION));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the frames, correctly segmented
-                .map(AosTransferFrame.decodingFunction(false, 0, AosTransferFrame.UserDataType.M_PDU, true, false)) // Convert to AOS frame
+                .map(AosTransferFrame.decodingFunction(
+                        new AosFrameConfiguration(
+                                false,
+                                0,
+                                AosTransferFrame.UserDataType.M_PDU,
+                                true,
+                                false))) // Convert to AOS frame
                 .filter(o -> o.getVirtualChannelId() == 0) // Filter out VCs not equal to 0
                 .forEach(vc0);
         // Check the number of VC0 frames

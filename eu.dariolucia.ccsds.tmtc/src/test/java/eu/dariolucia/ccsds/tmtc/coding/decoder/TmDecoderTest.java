@@ -21,6 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.encoder.ReedSolomonEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmAsmEncoder;
 import eu.dariolucia.ccsds.tmtc.coding.encoder.TmRandomizerEncoder;
 import eu.dariolucia.ccsds.tmtc.datalink.builder.TmTransferFrameBuilder;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -62,7 +63,7 @@ public class TmDecoderTest {
         assertTrue(decoded.isPresent());
         assertEquals(1115, decoded.get().length);
 
-        TmTransferFrame frame = new TmTransferFrame(decoded.get(), false);
+        TmTransferFrame frame = new TmTransferFrame(decoded.get(), new TmFrameConfiguration(false));
         assertEquals(tmtf.getSpacecraftId(), frame.getSpacecraftId());
         assertEquals(tmtf.getMasterChannelFrameCount(), frame.getMasterChannelFrameCount());
         assertEquals(tmtf.getVirtualChannelId(), frame.getVirtualChannelId());
@@ -96,7 +97,7 @@ public class TmDecoderTest {
         assertTrue(decoded.isPresent());
         assertEquals(1115, decoded.get().length);
 
-        TmTransferFrame frame = TmTransferFrame.decodingFunction(false).apply(decoded.get());
+        TmTransferFrame frame = TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)).apply(decoded.get());
         assertEquals(tmtf.getSpacecraftId(), frame.getSpacecraftId());
         assertEquals(tmtf.getMasterChannelFrameCount(), frame.getMasterChannelFrameCount());
         assertEquals(tmtf.getVirtualChannelId(), frame.getVirtualChannelId());

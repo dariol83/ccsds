@@ -21,6 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class TmChannelDecoderTest {
         // Build the reader
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1));
         // Build the decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -65,7 +66,7 @@ class TmChannelDecoderTest {
         List<TmTransferFrame> frames = StreamUtil.from(reader) // Reads the frames, correctly segmented
                 .map(new TmAsmDecoder()) // Remove ASM
                 .map(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Remove R-S codeblock
-                .map(TmTransferFrame.decodingFunction(false)) // Convert to TM frame
+                .map(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false))) // Convert to TM frame
                 .collect(Collectors.toList());
 
         assertEquals(152, frames.size());
@@ -76,7 +77,8 @@ class TmChannelDecoderTest {
         // Build the reader
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TM1));
         // Build the decoder: TM Frame decoding function, no FECF, ASM removal, R-S removal
-        ChannelDecoder<TmTransferFrame> decoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> decoder = ChannelDecoder.create(TmTransferFrame.decodingFunction(
+                new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();

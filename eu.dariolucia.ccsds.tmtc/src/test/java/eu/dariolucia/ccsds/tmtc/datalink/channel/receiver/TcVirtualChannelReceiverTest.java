@@ -19,6 +19,7 @@ package eu.dariolucia.ccsds.tmtc.datalink.channel.receiver;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.VirtualChannelAccessMode;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.StreamUtil;
 import org.junit.jupiter.api.Test;
@@ -78,7 +79,8 @@ class TcVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TC1));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the TC frames
-                .map(TcTransferFrame.decodingFunction((vc) -> true, false)) // Convert to TC frame, segmented, no FECF
+                .map(TcTransferFrame.decodingFunction(
+                        new TcFrameConfiguration((vc) -> true, false))) // Convert to TC frame, segmented, no FECF
                 .forEach(vc0);
         // Check the number of TC frames
         assertEquals(10, frameCounter.get());
@@ -138,7 +140,8 @@ class TcVirtualChannelReceiverTest {
         LineHexDumpChannelReader reader = new LineHexDumpChannelReader(this.getClass().getClassLoader().getResourceAsStream(FILE_TC1_ENC));
         // Use stream approach: no need for decoder
         StreamUtil.from(reader) // Reads the TC frames
-                .map(TcTransferFrame.decodingFunction((vc) -> true, false)) // Convert to TC frame, segmented, no FECF
+                .map(TcTransferFrame.decodingFunction(
+                        new TcFrameConfiguration((vc) -> true, false))) // Convert to TC frame, segmented, no FECF
                 .forEach(vc0);
         // Check the number of TC frames
         assertEquals(6, frameCounter.get());

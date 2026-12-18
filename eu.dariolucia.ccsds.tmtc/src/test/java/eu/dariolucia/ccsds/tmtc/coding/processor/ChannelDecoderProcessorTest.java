@@ -21,6 +21,7 @@ import eu.dariolucia.ccsds.tmtc.coding.ChannelDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.ReedSolomonDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.decoder.TmAsmDecoder;
 import eu.dariolucia.ccsds.tmtc.coding.reader.LineHexDumpChannelReader;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TmTransferFrame;
 import eu.dariolucia.ccsds.tmtc.util.processor.ConsumerWrapper;
 import eu.dariolucia.ccsds.tmtc.util.processor.SupplierWrapper;
@@ -44,7 +45,7 @@ class ChannelDecoderProcessorTest {
         // Wrap the reader in a Flow.Publisher
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
         // Build the decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -79,7 +80,7 @@ class ChannelDecoderProcessorTest {
         // Wrap the reader in a Flow.Publisher
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader);
         // Build the decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();
@@ -114,7 +115,7 @@ class ChannelDecoderProcessorTest {
         // Wrap the reader in a Flow.Publisher
         SupplierWrapper<byte[]> rawFramePublisher = new SupplierWrapper<>(reader, true);
         // Build the decoder: TM Frame decoding function, no FECF
-        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(false))
+        ChannelDecoder<TmTransferFrame> cd = ChannelDecoder.create(TmTransferFrame.decodingFunction(new TmFrameConfiguration(false)))
                 .addDecodingFunction(new TmAsmDecoder()) // Add ASM removal with default ASM
                 .addDecodingFunction(new ReedSolomonDecoder(ReedSolomonAlgorithm.TM_255_223)) // Add R-S symbol block removal 255/223
                 .configure();

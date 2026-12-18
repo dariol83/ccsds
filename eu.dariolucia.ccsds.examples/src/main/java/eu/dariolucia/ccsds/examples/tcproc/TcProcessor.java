@@ -37,6 +37,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.IVirtualChannelReceive
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.TcVirtualChannelReceiver;
 import eu.dariolucia.ccsds.tmtc.datalink.channel.receiver.demux.VirtualChannelReceiverDemux;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
+import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.TcTransferFrame;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
@@ -152,7 +153,8 @@ public class TcProcessor {
         }
 
         // Create the channel decoder with the specified options
-        ChannelDecoder<TcTransferFrame> channelDecoder = ChannelDecoder.create(TcTransferFrame.decodingFunction((vc) -> this.useSegmentation, this.useFecf));
+        ChannelDecoder<TcTransferFrame> channelDecoder = ChannelDecoder.create(TcTransferFrame.decodingFunction(
+                new TcFrameConfiguration((vc) -> this.useSegmentation, this.useFecf)));
         if(this.type.equals(TYPE_CLTU)) {
             // Add CLTU decoding
             channelDecoder.addDecodingFunction(new CltuDecoder());
