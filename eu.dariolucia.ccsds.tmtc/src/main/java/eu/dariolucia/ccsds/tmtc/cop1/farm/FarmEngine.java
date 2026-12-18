@@ -35,6 +35,8 @@ import java.util.function.Supplier;
  */
 public class FarmEngine implements Supplier<Clcw> {
 
+    private static final System.Logger LOG = System.getLogger(FarmEngine.class.getName());
+
     /**
      * Annotation carrying the FARM sequence epoch on delivered AD frames after Set V(R).
      * The annotation is absent in the initial epoch. Downstream reassembly can use
@@ -216,14 +218,36 @@ public class FarmEngine implements Supplier<Clcw> {
         while(!highLevelExecutor.isShutdown()) {
             try {
                 AbstractCop1TransferFrame frameToDeliver = this.framesToDeliver.take();
-                farmExecutor.execute(this::processBufferRelease);
-                if(!highLevelExecutor.isShutdown()) {
-                    this.output.accept(frameToDeliver);
+                try {
+                    farmExecutor.execute(this::processBufferRelease);
+                } catch (RejectedExecutionException e) {
+                    if (farmExecutor.isShutdown()) {
+                        return;
+                    }
+                    throw e;
+                }
+                if (!highLevelExecutor.isShutdown()) {
+                    try {
+                        output.accept(frameToDeliver);
+                    } catch (RuntimeException e) {
+                        reportDeliveryFailure(frameToDeliver, e);
+                    }
                 }
             } catch(InterruptedException e) {
                 // Nothing, about to be disposed
                 Thread.currentThread().interrupt();
                 return;
+            }
+        }
+    }
+
+    private void reportDeliveryFailure(AbstractCop1TransferFrame frame, RuntimeException cause) {
+        LOG.log(System.Logger.Level.WARNING, "COP-1 FARM delivery failed on VC " + virtualChannelId, cause);
+        for (IFarmObserver observer : observers) {
+            try {
+                observer.deliveryFailed(this, frame, cause);
+            } catch (RuntimeException e) {
+                LOG.log(System.Logger.Level.WARNING, "COP-1 FARM delivery failure observer threw", e);
             }
         }
     }

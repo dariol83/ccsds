@@ -526,11 +526,11 @@ public class FopEngine {
      * transmission.
      * Ref. 5.2.5
      *
-     * @param frame the frame to send
+     * @param frame the request frame
+     * @param wireFrame the finalized frame to send
      */
-    void transmitTypeBcFrame(AbstractCop1TransferFrame frame) {
+    private void transmitTypeBcFrame(AbstractCop1TransferFrame frame, AbstractCop1TransferFrame wireFrame) {
         checkThreadAccess();
-        AbstractCop1TransferFrame wireFrame = prepareBypassFrame(frame);
         this.sentQueue.add(new TransferFrameStatus(frame, wireFrame)); // a)
         this.transmissionCount = 1; // b)
         restartTimer(); // c)
@@ -883,18 +883,37 @@ public class FopEngine {
         }
     }
 
-    void transmitTypeBcFrameUnlock(Object tag) {
+    boolean startBcInit(FopEvent request) {
         checkThreadAccess();
-        AbstractCop1TransferFrame frame = bcFrameUnlockFactory.get();
-        frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
-        transmitTypeBcFrame(frame);
-    }
+        Object tag = request.getDirectiveTag();
+        FopDirective directive = request.getDirectiveId();
+        int qualifier = request.getDirectiveQualifier();
+        boolean setVr = directive == FopDirective.INIT_AD_WITH_SET_V_R;
+        accept(tag, directive, qualifier);
 
-    void transmitTypeBcFrameSetVr(Object tag, int vr) {
-        checkThreadAccess();
-        AbstractCop1TransferFrame frame = bcFrameSetVrFactory.apply(vr);
-        frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
-        transmitTypeBcFrame(frame);
+        AbstractCop1TransferFrame frame;
+        AbstractCop1TransferFrame wireFrame;
+        try {
+            frame = setVr ? bcFrameSetVrFactory.apply(qualifier) : bcFrameUnlockFactory.get();
+            frame.setAnnotationValue(ANNOTATION_BC_FRAME_TAG, tag);
+            wireFrame = Objects.requireNonNull(prepareBypassFrame(frame), "BC finalizer returned no frame");
+        } catch (RuntimeException e) {
+            // Complete the accepted directive before changing sequence or queue state.
+            System.getLogger(FopEngine.class.getName()).log(System.Logger.Level.WARNING,
+                    "Cannot prepare COP-1 control frame", e);
+            observers.forEach(o -> o.directiveNotification(this, FopOperationStatus.NEGATIVE_CONFIRM,
+                    tag, directive, qualifier));
+            alert(FopAlertCode.LLIF);
+            return false;
+        }
+
+        registerPendingInitAd(tag, directive, qualifier);
+        initialise();
+        if (setVr) {
+            prepareForSetVr(qualifier);
+        }
+        transmitTypeBcFrame(frame, wireFrame);
+        return true;
     }
 
     void setSuspendState(int suspendState) {

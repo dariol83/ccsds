@@ -20,6 +20,7 @@ import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmEngine;
 import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmEvent;
 import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmState;
 import eu.dariolucia.ccsds.tmtc.cop1.farm.FarmStatus;
+import eu.dariolucia.ccsds.tmtc.cop1.farm.IFarmObserver;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopAlertCode;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopDirective;
 import eu.dariolucia.ccsds.tmtc.cop1.fop.FopEngine;
@@ -299,6 +300,94 @@ class UslpCop1Test {
         }
     }
 
+    @Test
+    void bcPreparationFailureCompletesDirectiveAndLeavesTheFopUsable() throws InterruptedException {
+        for (boolean failFactory : new boolean[]{true, false}) {
+            FopDirective directive = failFactory ? FopDirective.INIT_AD_WITH_UNLOCK : FopDirective.INIT_AD_WITH_SET_V_R;
+            UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1).withCop1();
+            AtomicInteger sequence = new AtomicInteger(11);
+            BlockingQueue<FopOperationStatus> status = new LinkedBlockingQueue<>();
+            BlockingQueue<Throwable> escaped = new LinkedBlockingQueue<>();
+            BlockingQueue<AbstractCop1TransferFrame> sent = new LinkedBlockingQueue<>();
+            IllegalStateException failure = new IllegalStateException("BC preparation failed");
+            FopEngine fop = new FopEngine(VC, sequence::get, sequence::set,
+                    () -> {
+                        Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> escaped.add(error));
+                        throw failure;
+                    },
+                    value -> controlBuilder(profile).buildCop1SetVr(value),
+                    sent::add, UslpCop1Test::matchesManagedChannel,
+                    (frame, value) -> {
+                        Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> escaped.add(error));
+                        throw failure;
+                    });
+            fop.register(new ConfirmationObserver(new LinkedBlockingQueue<>()) {
+                @Override
+                public void directiveNotification(FopEngine engine, FopOperationStatus update, Object tag,
+                                                  FopDirective command, int qualifier) {
+                    status.add(update);
+                }
+            });
+            try {
+                fop.directive("fail", directive, 19);
+                assertEquals(FopOperationStatus.ACCEPT_RESPONSE, take(status));
+                assertEquals(FopOperationStatus.NEGATIVE_CONFIRM, take(status));
+                assertEquals(11, sequence.get());
+                assertTrue(sent.isEmpty());
+
+                fop.directive("recover", FopDirective.INIT_AD_WITHOUT_CLCW, 0);
+                assertEquals(FopOperationStatus.ACCEPT_RESPONSE, take(status));
+                assertEquals(FopOperationStatus.POSITIVE_CONFIRM, take(status));
+                assertTrue(escaped.isEmpty());
+            } finally {
+                fop.dispose();
+            }
+        }
+    }
+
+    @Test
+    void farmKeepsDeliveringAfterAnOutputFailure() throws InterruptedException {
+        UslpFrameConfiguration profile = new UslpFrameConfiguration(false, 50, 0, true, FORBIDDEN, 1, 1).withCop1();
+        BlockingQueue<Long> attempts = new LinkedBlockingQueue<>();
+        BlockingQueue<RuntimeException> failures = new LinkedBlockingQueue<>();
+        BlockingQueue<Throwable> escaped = new LinkedBlockingQueue<>();
+        BlockingQueue<FarmStatus> reports = new LinkedBlockingQueue<>();
+        IllegalStateException failure = new IllegalStateException("Downstream failure");
+        FarmEngine farm = farm(frame -> {
+            attempts.add(frame.getVirtualChannelFrameCount());
+            if (frame.getVirtualChannelFrameCount() == 0) {
+                Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> escaped.add(error));
+                throw failure;
+            }
+        }, 4, FarmState.S1);
+        farm.register(new IFarmObserver() {
+            @Override
+            public void statusReport(FarmEngine engine, FarmStatus status) {
+                reports.add(status);
+            }
+
+            @Override
+            public void deliveryFailed(FarmEngine engine, AbstractCop1TransferFrame frame, RuntimeException cause) {
+                assertEquals(0, frame.getVirtualChannelFrameCount());
+                failures.add(cause);
+            }
+        });
+        try {
+            UslpTransferFrameBuilder builder = controlBuilder(profile).setDataZone(
+                    UslpTransferFrame.ConstructionRule.UNSEGMENTED, UslpTransferFrame.ACCESS_UPID, -1, new byte[]{1});
+            farm.frameArrived(builder.setSequence(false, false, 0).build());
+            assertEquals(0, take(attempts));
+            assertSame(failure, take(failures));
+            assertEquals(1, report(reports, FarmEvent.EventNumber.E1).getLastClcw().getReportValue());
+            farm.frameArrived(builder.setSequence(false, false, 1).build());
+            assertEquals(1, take(attempts));
+            assertEquals(2, report(reports, FarmEvent.EventNumber.E1).getLastClcw().getReportValue());
+            assertTrue(escaped.isEmpty());
+        } finally {
+            farm.dispose();
+        }
+    }
+
     private static FopEngine fop(UslpFrameConfiguration profile, SecurityProcessor.Sender<UslpTransferFrame> security,
                                  Function<UslpTransferFrame, Boolean> output) {
         long[] expeditedCount = {0};
@@ -369,7 +458,7 @@ class UslpCop1Test {
         return value;
     }
 
-    private static final class ConfirmationObserver implements IFopObserver {
+    private static class ConfirmationObserver implements IFopObserver {
         private final BlockingQueue<Object> confirmations;
 
         private ConfirmationObserver(BlockingQueue<Object> confirmations) {
