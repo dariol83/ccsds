@@ -26,7 +26,7 @@ import java.util.Arrays;
  * This class is used to decode and manipulate a TM transfer frame, compliant to CCSDS 132.0-B-2. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class TmTransferFrame extends AbstractTransferFrame {
+public class TmTransferFrame extends AbstractTransferFrame implements TransferFrameLayout<TmTransferFrame> {
 
     /**
      * Length of the primary header
@@ -337,4 +337,12 @@ public class TmTransferFrame extends AbstractTransferFrame {
                 ", valid=" + valid +
                 '}';
     }
+
+    @Override
+    public TmTransferFrame withWireImage(byte[] wire) {
+        TmTransferFrame result = new TmTransferFrame(wire, new TmFrameConfiguration(fecfPresent, securityHeaderLength, securityTrailerLength));
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
 }

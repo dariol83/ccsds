@@ -32,7 +32,7 @@ import java.util.function.IntFunction;
  * Security fields and the wire TFDF are available as opaque bytes. For a protected frame,
  * TFDF interpretation requires the clear bytes from the caller's security processor.
  */
-public final class UslpTransferFrame extends AbstractCop1TransferFrame {
+public final class UslpTransferFrame extends AbstractCop1TransferFrame implements TransferFrameLayout<UslpTransferFrame> {
 
     /** USLP four-bit transfer frame version number. */
     public static final int VERSION = 0xC;
@@ -343,8 +343,18 @@ public final class UslpTransferFrame extends AbstractCop1TransferFrame {
      * @param wire the finalized frame bytes
      * @return the decoded wire frame
      */
+    @Override
     public UslpTransferFrame withWireImage(byte[] wire) {
         UslpTransferFrame result = new UslpTransferFrame(wire, configuration);
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
+    @Override
+    public UslpTransferFrame withDecodedWireImage(byte[] wire, int plaintextLength) {
+        require(plaintextLength >= 0 && plaintextLength <= dataFieldLength, "Invalid decoded TFDF length");
+        byte[] plaintext = Arrays.copyOfRange(wire, dataFieldStart, dataFieldStart + plaintextLength);
+        UslpTransferFrame result = new UslpTransferFrame(wire, configuration, plaintext);
         getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
         return result;
     }

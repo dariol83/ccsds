@@ -27,7 +27,7 @@ import java.util.Arrays;
  * This class is used to decode and manipulate an AOS transfer frame, compliant to CCSDS 732.0-B-3. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class AosTransferFrame extends AbstractTransferFrame {
+public class AosTransferFrame extends AbstractTransferFrame implements TransferFrameLayout<AosTransferFrame> {
 
     public static final int AOS_PRIMARY_HEADER_LENGTH = 6;
     public static final int AOS_PRIMARY_HEADER_FHEC_LENGTH = 2;
@@ -158,13 +158,7 @@ public class AosTransferFrame extends AbstractTransferFrame {
         // Compute the length of the data field
         dataFieldLength = frame.length - dataFieldStart - securityTrailerLength - (ocfPresent ? 4 : 0) - (fecfPresent ? 2 : 0);
 
-        if(frameHeaderErrorControlPresent) {
-            in.getShort();
-        }
-
-        if(transferFrameInsertZoneLength > 0) {
-            in.get(new byte[transferFrameInsertZoneLength]);
-        }
+        in.position(dataFieldStart);
 
         // Depending on the userDataType
         switch(userDataType) {
@@ -513,4 +507,13 @@ public class AosTransferFrame extends AbstractTransferFrame {
                 ", valid=" + valid +
                 '}';
     }
+
+    @Override
+    public AosTransferFrame withWireImage(byte[] wire) {
+        AosTransferFrame result = new AosTransferFrame(wire, new AosFrameConfiguration(frameHeaderErrorControlPresent, transferFrameInsertZoneLength,
+                userDataType, ocfPresent, fecfPresent, securityHeaderLength, securityTrailerLength));
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
 }

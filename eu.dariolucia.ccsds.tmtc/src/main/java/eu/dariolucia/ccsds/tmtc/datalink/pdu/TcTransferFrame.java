@@ -26,7 +26,7 @@ import java.util.Arrays;
  * This class is used to decode and manipulate a TC transfer frame, compliant to CCSDS 232.0-B-3. It includes also support
  * for the security protocol, as defined by the same standard.
  */
-public class TcTransferFrame extends AbstractCop1TransferFrame {
+public class TcTransferFrame extends AbstractCop1TransferFrame implements TransferFrameLayout<TcTransferFrame> {
 
     /**
      * Length of the TC Frame header
@@ -169,7 +169,7 @@ public class TcTransferFrame extends AbstractCop1TransferFrame {
         // Next 2 octets
         twoOctets = in.getShort();
 
-        virtualChannelId = (short) ((twoOctets & (short) 0xFC00) >> 10);
+        virtualChannelId = (short) ((twoOctets & 0xFC00) >>> 10);
 
         // At this stage, you know if the TC frame has segmentation active (only if not BC)
         this.segmented = getFrameType() != FrameType.BC && configuration.isSegmented(virtualChannelId);
@@ -406,4 +406,12 @@ public class TcTransferFrame extends AbstractCop1TransferFrame {
                 ", valid=" + valid +
                 '}';
     }
+
+    @Override
+    public TcTransferFrame withWireImage(byte[] wire) {
+        TcTransferFrame result = new TcTransferFrame(wire, new TcFrameConfiguration(vc -> segmented, fecfPresent, securityHeaderLength, securityTrailerLength));
+        getAnnotationKeys().forEach(key -> result.setAnnotationValue(key, getAnnotationValue(key)));
+        return result;
+    }
+
 }

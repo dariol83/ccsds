@@ -161,6 +161,38 @@ sender.sendMapAccess(3, sdu, false, new byte[0], null).forEach(receiver);
 The wire rules follow [CCSDS 732.1-B-3](https://ccsds.org/Pubs/732x1b3e1.pdf)
 and [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf).
 
+### Space Data Link Security
+
+`SecurityProcessor.Sender<F>` and `SecurityProcessor.Receiver<F>` accept a
+concrete transfer-frame type. Use them in the application pipeline after
+frame assembly on transmission and after wire validation and any FARM
+acceptance checks on reception. The VC classes, frame builders and frame
+decoders use only the managed wire layout and opaque field bytes.
+
+The optional association classes implement the baseline profiles from
+[CCSDS 355.0-B-2](https://ccsds.org/Pubs/355x0b2.pdf) Annex E.
+
+| Frame | Association | Profile | Security header / trailer |
+| --- | --- | --- | --- |
+| TM | `TmSecurityAssociation` | E1 AES-256-GCM | 14 / 16 octets |
+| TC | `TcSecurityAssociation` | E2 AES-256-CMAC authentication | 6 / 16 octets |
+| AOS | `AosSecurityAssociation` | E3 AES-256-GCM | 14 / 16 octets |
+| USLP | `UslpSecurityAssociation` | E4 AES-256-GCM | 14 / 16 octets, or 6 / 16 with the Annex D layout |
+
+Each association's `configure` method sets the required field lengths.
+Use separate state for each managed association and direction. The application
+selects the association by channel and SPI as appropriate and is responsible
+for persisting sequence or IV state. Implement the typed processor interfaces
+for mission-specific algorithms or authentication masks.
+
+`receiver.processSecurityFrame(wire)` returns a new frame of the same type.
+The data field in its byte array and accessors contains plaintext, and an
+included FECF is recalculated over that local frame. The method retains the
+received security fields and frame annotations. The retained tag belongs to
+the original protected frame. Keep the original frame for wire-level
+inspection and pass the plaintext frame to the VC receiver.
+`receiver.processSecurity(wire)` continues to provide the plaintext bytes alone.
+
 ### USLP Space Data Link Security
 
 Set `UslpFrameConfiguration.withSecurityLengths(...)` to the managed header and
@@ -179,10 +211,9 @@ To apply SDLS downstream, supply reserved fields of those lengths, for example
 The application selects the processor and reports security failures.
 
 On reception, the application checks `isValid()`, routes the decoded frame
-through FARM where configured, and selects a `UslpSecurityProcessor.Receiver`
-for protected frames. Pass the processor's clear TFDF to
-`wire.withPlaintextDataField(...)` and deliver the resulting frame to
-`UslpVirtualChannelReceiver`. Handle security verification or clear-TFDF parsing
+through FARM where configured, and selects a `SecurityProcessor.Receiver<UslpTransferFrame>`
+for protected frames. Deliver the frame returned by `processSecurityFrame`
+to `UslpVirtualChannelReceiver`. Handle security verification or clear-TFDF parsing
 failures in the application before delivering data to the VC. The receiver
 reports service data and gaps in the frames it receives.
 
@@ -228,8 +259,7 @@ counters for COP-none.
   sequence-controlled frames, treating its absence as the initial epoch.
   Pass the first frame delivered to the VC in a new epoch to
   `receiver.processFrame(frame, true)` to restart reassembly for that service
-  class and report any interrupted data. The clear TFDF view preserves the
-  frame annotations.
+  class and report any interrupted data. The plaintext frame preserves the frame annotations.
 - BC frames carry the registered COP-1 control UPID and are sent in the clear
   even on an SDLS-enabled VC. With one shared SDLS association on the VC, send
   secured expedited traffic after all preceding AD frames have been acknowledged.

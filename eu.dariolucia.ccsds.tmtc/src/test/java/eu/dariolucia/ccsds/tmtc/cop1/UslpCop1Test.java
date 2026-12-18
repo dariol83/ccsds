@@ -35,7 +35,7 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractCop1TransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
+import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor;
 import eu.dariolucia.ccsds.tmtc.ocf.builder.ClcwBuilder;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -107,7 +107,7 @@ class UslpCop1Test {
                 Map.of(0, UslpVirtualChannelReceiver.Service.ACCESS), 100);
         UslpSecurityAssociation.Receiver security = new UslpSecurityAssociation.Receiver(2, key, iv, false, 16);
         BlockingQueue<byte[]> deliveries = new LinkedBlockingQueue<>();
-        BlockingQueue<UslpSecurityProcessor.Failure> securityFailures = new LinkedBlockingQueue<>();
+        BlockingQueue<SecurityProcessor.Failure> securityFailures = new LinkedBlockingQueue<>();
         receiver.register(new IVirtualChannelReceiverOutput() {
             @Override
             public void accessSduExtracted(AbstractVirtualChannelReceiver<?> vc, UslpTransferFrame firstFrame, byte[] sdu) {
@@ -120,8 +120,8 @@ class UslpCop1Test {
         Consumer<UslpTransferFrame> deliver = resetAwareDelivery(receiver);
         FarmEngine farm = farm(frame -> {
             try {
-                deliver.accept(frame.withPlaintextDataField(security.processSecurity(frame)));
-            } catch (UslpSecurityProcessor.VerificationException e) {
+                deliver.accept(security.processSecurityFrame(frame));
+            } catch (SecurityProcessor.VerificationException e) {
                 securityFailures.add(e.getReason());
             }
         }, 8, FarmState.S1);
@@ -261,7 +261,7 @@ class UslpCop1Test {
         BlockingQueue<Long> runs = new LinkedBlockingQueue<>();
         UslpVirtualChannelSender sender = new UslpVirtualChannelSender(profile, SPACECRAFT, true, VC, null, null,
                 byte[]::new, byte[]::new);
-        UslpSecurityProcessor.Sender security = (layout, wire) -> {
+        SecurityProcessor.Sender<UslpTransferFrame> security = (layout, wire) -> {
             // A fixture tag covering the assigned AD count.
             runs.add(layout.getVirtualChannelFrameCount());
             wire[layout.getSecurityHeaderStart()] = 42;
@@ -299,7 +299,7 @@ class UslpCop1Test {
         }
     }
 
-    private static FopEngine fop(UslpFrameConfiguration profile, UslpSecurityProcessor.Sender security,
+    private static FopEngine fop(UslpFrameConfiguration profile, SecurityProcessor.Sender<UslpTransferFrame> security,
                                  Function<UslpTransferFrame, Boolean> output) {
         long[] expeditedCount = {0};
         AtomicInteger nextSequence = new AtomicInteger();

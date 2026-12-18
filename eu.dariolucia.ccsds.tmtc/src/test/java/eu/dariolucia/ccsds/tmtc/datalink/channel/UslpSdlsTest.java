@@ -31,9 +31,9 @@ import eu.dariolucia.ccsds.tmtc.datalink.pdu.AbstractTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpFrameConfiguration;
 import eu.dariolucia.ccsds.tmtc.datalink.pdu.UslpTransferFrame;
 import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityAssociation;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.Failure;
-import eu.dariolucia.ccsds.tmtc.datalink.security.UslpSecurityProcessor.VerificationException;
+import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor;
+import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor.Failure;
+import eu.dariolucia.ccsds.tmtc.datalink.security.SecurityProcessor.VerificationException;
 import eu.dariolucia.ccsds.tmtc.transport.pdu.SpacePacket;
 import eu.dariolucia.ccsds.tmtc.util.StringUtil;
 import org.junit.jupiter.api.Test;
@@ -231,6 +231,9 @@ class UslpSdlsTest {
         assertTrue(wire.isValid());
         byte[] plaintext = receiving(8).processSecurity(wire);
         assertThrows(IllegalArgumentException.class, () -> wire.withPlaintextDataField(plaintext));
+        VerificationException failure = assertThrows(VerificationException.class,
+                () -> receiving(8).processSecurityFrame(wire));
+        assertEquals(Failure.INVALID_DATA_FIELD, failure.getReason());
     }
 
     @Test
@@ -243,7 +246,14 @@ class UslpSdlsTest {
         assertEquals(0, output.frames);
         assertTrue(output.data.isEmpty());
 
-        UslpTransferFrame decoded = wire.withPlaintextDataField(receiving(8).processSecurity(wire));
+        wire.setAnnotationValue("source", "test");
+        UslpTransferFrame decoded = receiving(8).processSecurityFrame(wire);
+        assertTrue(decoded.isValid());
+        assertTrue(decoded.isDataFieldDecoded());
+        assertEquals("test", decoded.getAnnotationValue("source"));
+        assertArrayEquals(hex("E5040506"), decoded.getWireDataFieldCopy());
+        assertArrayEquals(VARIABLE_VECTOR, wire.getFrame());
+        assertEquals(Crc16Algorithm.getCrc16(decoded.getFrame(), 0, decoded.getLength() - 2), decoded.getFecf());
         receiver.accept(decoded);
         assertEquals(1, output.frames);
         assertEquals(1, output.data.size());
@@ -322,18 +332,18 @@ class UslpSdlsTest {
     }
 
     private static List<UslpTransferFrame> protect(List<UslpTransferFrame> frames,
-                                                   UslpSecurityProcessor.Sender security) {
+                                                   SecurityProcessor.Sender<UslpTransferFrame> security) {
         return frames.stream().map(security::protect)
                 .collect(Collectors.toList());
     }
 
-    private static Consumer<UslpTransferFrame> securedReception(UslpSecurityProcessor.Receiver security,
+    private static Consumer<UslpTransferFrame> securedReception(SecurityProcessor.Receiver<UslpTransferFrame> security,
                                                                Output output, Map<Integer, Service> services) {
         UslpVirtualChannelReceiver receiver = receiver(output, services);
         return wire -> {
             if (wire.isValid()) {
                 try {
-                    receiver.accept(wire.withPlaintextDataField(security.processSecurity(wire)));
+                    receiver.accept(security.processSecurityFrame(wire));
                 } catch (VerificationException e) {
                     output.failures.add(e.getReason());
                 }
